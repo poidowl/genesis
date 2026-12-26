@@ -54,8 +54,10 @@ test("1. Instant zero-setup Genesis speaks via 524s full-discharge FS01 + Sparkl
   assert.ok(res.vesselAudit.byteLength < 2048);
   assert.equal(res.metrics.mimiSolo, 0);
   assert.equal(res.metrics.crossBandLink.status, "COHERENT");
-  assert.ok(res.metrics.crossBandLink.diffCosine >= 0.75, "Expected diffCosine >= 0.75");
+  assert.ok(res.metrics.crossBandLink.diffCosine >= 0.80, "Expected diffCosine >= 0.80");
   assert.ok(res.trace.some((t) => t.fired.length > 0));
+  const readmeTop = fs.readFileSync(path.resolve("README.md"), "utf8").split("\n").slice(0, 25).join("\n");
+  assert.ok(readmeTop.includes("Node.js 20"), "Expected Node.js 20+ requirement in top 25 lines of README.md");
 });
 
 test("2. LawBook rules causally drive pitch arch, question rise, and ablation", () => {

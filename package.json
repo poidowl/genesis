@@ -1,6 +1,6 @@
 {
   "name": "genesis-voice",
-  "version": "2.3.0-operators",
+  "version": "2.3.1-operators",
   "description": "Instant-speak Genesis: Full-Discharge 524s synthetic U/A/P laws + pure-JS FS01 + Sparkless v2 (0 WASM, 0 human recordings, 0 neural weights, default voice orphan, MIT)",
   "type": "module",
   "main": "./concepts/genesis/quickstart/index.mjs",
