@@ -40,10 +40,12 @@ function walkFiles(root) {
   return out;
 }
 
-test("1. Instant zero-setup Genesis speaks via pure-JS FS01 + Sparkless (orphan, MIMI SOLO=0, COHERENT link)", () => {
+test("1. Instant zero-setup Genesis speaks via 524s full-discharge FS01 + Sparkless (orphan, MIMI=0, COHERENT>=0.75)", () => {
   const res = speakGenesis(DEFAULT_SENTENCE);
   assert.equal(res.vessel.name, "orphan");
   assert.equal(res.renderer, "fs01");
+  assert.ok(res.trainingSeconds >= 500, "Expected >= 500s synthetic training");
+  assert.equal(res.humanRecordingSeconds, 0);
   assert.equal(Buffer.from(res.fs01Bytes.subarray(0, 4)).toString("ascii"), "FS01");
   assert.ok(res.wav.length > 48000);
   assert.equal(res.lawBookAudit.ok, true);
@@ -52,6 +54,7 @@ test("1. Instant zero-setup Genesis speaks via pure-JS FS01 + Sparkless (orphan,
   assert.ok(res.vesselAudit.byteLength < 2048);
   assert.equal(res.metrics.mimiSolo, 0);
   assert.equal(res.metrics.crossBandLink.status, "COHERENT");
+  assert.ok(res.metrics.crossBandLink.diffCosine >= 0.75, "Expected diffCosine >= 0.75");
   assert.ok(res.trace.some((t) => t.fired.length > 0));
 });
 
@@ -85,6 +88,8 @@ test("3. Vessel geodesic blends execute exclusively on FS01 + Sparkless and reje
   assert.ok(blended.wav.length > 24000);
   assert.ok(baritone.wav.length > 24000);
   assert.ok(hidamari.wav.length > 24000);
+  assert.equal(blended.metrics.mimiSolo, 0);
+  assert.equal(baritone.metrics.mimiSolo, 0);
   assert.throws(() => speakGenesis("テスト", { renderer: "crystal" }));
   assert.throws(() => speakGenesis("テスト", { renderer: "dm02" }));
 });
@@ -139,8 +144,11 @@ test("5. CLI genesis.mjs say --no-play executes cleanly in isolation", () => {
     const info = JSON.parse(out);
     assert.equal(info.vessel, "orphan");
     assert.equal(info.renderer, "fs01");
+    assert.ok(info.trainingSeconds >= 500);
+    assert.equal(info.humanRecordingSeconds, 0);
     assert.equal(info.mimiSolo, 0);
     assert.equal(info.crossBandLink.status, "COHERENT");
+    assert.ok(info.crossBandLink.diffCosine >= 0.75);
     assert.ok(info.encodedBytes > 1000);
     assert.ok(fs.statSync(outWav).size > 44000);
   } finally {
