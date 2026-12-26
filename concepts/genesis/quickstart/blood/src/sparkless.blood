@@ -562,7 +562,7 @@ pub fn compile_frames_to_fs01_132(frames: [VocalFrame]) -> Vec<u8> {
             }
             let waist_tuck = 2.2 * (1.0 - std.f64.pow(rel_voiced[i], 1.8))
             for k in 0..bgenesis.math_dsp.N_ENV {
-                let f = if k == 0u64 { 46.875 } else { k.to_f64() * bgenesis.math_dsp.BIN_HZ }
+                let f = bgenesis.math_dsp.max_f64(0.5, k.to_f64()) * bgenesis.math_dsp.BIN_HZ
                 let z1 = std.f64.log2(f / 335.0) / 0.52
                 let z2 = std.f64.log2(f / 1650.0) / 0.56
                 let z3 = std.f64.log2(f / 4800.0) / 0.60

@@ -43,3 +43,11 @@ Build the binary as above, then run `npm test` at the repository root.
 The native integration test also accepts `BGENESIS=/path/to/bgenesis`.
 Without a binary that suite is skipped. The tests compare timing and PCM
 responses to edits. They do not rate perceived voice quality.
+
+## Native envelope grid
+
+The 48 kHz fitter samples every second bin of a 1024-point FFT. Envelope
+index 64 therefore represents 6 kHz and index 128 represents 12 kHz.
+46.875 Hz is the half-bin floor used for log-frequency calculations.
+Correcting the previous half-width grid changes native `say` output, even
+with the default genome. The FS01 format and `decode-fs01` are unchanged.

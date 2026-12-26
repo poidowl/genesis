@@ -420,7 +420,7 @@ fn spectral_delta(r: [f64]) -> Vec<f64> {
     let alpha = bgenesis.math_dsp.clamp_f64(0.65 * r[1], -0.8, 0.8)
     let omega = 2.0 * std.f64.PI / std.f64.ln(100.0)
     for k in 0..bgenesis.gvox.N_ENV {
-        let ratio = bgenesis.math_dsp.max_f64(0.5, k.to_f64()) * 93.75 / 1000.0
+        let ratio = bgenesis.math_dsp.max_f64(0.5, k.to_f64()) * bgenesis.math_dsp.BIN_HZ / 1000.0
         let db = -10.0 * std.f64.log10(ratio) * alpha
         for j in 0..4u64 {
             let phase = (j + 1u64).to_f64() * omega * std.f64.ln(ratio)

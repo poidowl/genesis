@@ -231,3 +231,14 @@ test "exhaustive finite-state model checker proves all 3 Genesis invariants and 
     let json = bgenesis.formal_verify.format_reports_json(reports.view_of())
     assert json.contains("Proved")
 }
+
+test "129 envelope bins span DC through 12 kHz without collapsing the upper octave" {
+    let ramp: Vec<f64> = Vec.with_capacity(129u64)
+    for k in 0..129u64 { ramp.push(k.to_f64()) }
+    assert bgenesis.math_dsp.interp129(ramp.view_of(), 0.0) == 0.0
+    assert bgenesis.math_dsp.interp129(ramp.view_of(), 46.875) == 0.5
+    assert bgenesis.math_dsp.interp129(ramp.view_of(), 3000.0) == 32.0
+    assert bgenesis.math_dsp.interp129(ramp.view_of(), 6000.0) == 64.0
+    assert bgenesis.math_dsp.interp129(ramp.view_of(), 9000.0) == 96.0
+    assert bgenesis.math_dsp.interp129(ramp.view_of(), 12000.0) == 128.0
+}

@@ -18,7 +18,7 @@ const native = process.env.BGENESIS
   : fileURLToPath(new URL("../out/bgenesis", import.meta.url));
 const skip = !process.env.BGENESIS && !fs.existsSync(native) && "Build out/bgenesis to run native tests";
 const slot = {
-  lambda: 0, c0: 2, cavityCos1: 3, sigmaScale0: 11, depthScale: 16, pitchMeanSt: 18, endingSt: 21,
+  lambda: 0, c0: 2, cavityCos1: 3, sigmaScale0: 11, sigmaScale4: 15, depthScale: 16, pitchMeanSt: 18, endingSt: 21,
   logSpeed: 24, vowelTilt: 25, pauseScale: 26, finalLengthening: 27, coarticulationLogit: 28,
 };
 
@@ -103,6 +103,13 @@ test("native say applies the GVOX vessel to the orphan voice", { skip }, async (
     assert.ok(maxDelta(base.samples, higher.samples) > 0);
     assert.ok(maxDelta(lower.samples, higher.samples) > 0);
     assert.equal(maxDelta(base.samples, say(text, { c0: 2 }).samples), 0);
+  });
+
+  await t.test("upper-band aperiodicity responds when the harmonic range reaches 9 kHz", () => {
+    const phrase = "あいうえお、はな。";
+    const raised = say(phrase, { pitchMeanSt: 4 });
+    const adjusted = say(phrase, { pitchMeanSt: 4, sigmaScale4: -0.854 });
+    assert.ok(maxDelta(raised.samples, adjusted.samples) > 0);
   });
 
   await t.test("spectral, glottal and ending changes preserve the frame count", () => {

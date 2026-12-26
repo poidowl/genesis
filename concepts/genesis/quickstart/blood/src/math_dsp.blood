@@ -12,7 +12,8 @@ pub const FS01_RES_BANDS: u64 = 36u64
 pub const FS01_HEADER_BYTES: u64 = 16u64
 pub const FS01_ROW_BYTES: u64 = 132u64
 pub const N_ENV: u64 = 129u64
-pub const BIN_HZ: f64 = 46.875
+// 129 envelope samples, DC through 12 kHz. The fitter stores every second FFT bin.
+pub const BIN_HZ: f64 = 93.75
 pub const M15: u64 = 15u64
 pub const M64: u64 = 64u64
 pub const GVOX_QR_MAX_BYTES: u64 = 2953u64
