@@ -306,10 +306,22 @@ function simplifySub(a, b) {
 export function decompileGbcRule(prog) {
   const sym = new Array(GBC_N_REGS).fill("0");
   for (let i = 0; i < 16; i++) sym[i] = prog.featureNames[i] ?? `f${i}`;
-  for (let i = 0; i < GBC_MAX_CONSTS; i++) sym[16 + i] = fmtNum(prog.consts[i] / GBC_CONST_SCALE);
+  // Preserve the exact quantized coefficients when the readable rule is replayed.
+  for (let i = 0; i < GBC_MAX_CONSTS; i++) sym[16 + i] = String(prog.consts[i] / GBC_CONST_SCALE);
   let usesStateful = false;
 
-  for (let pc = 0; pc < prog.insns.length; pc++) {
+  // Only trailing in-place gates guard the whole rule. Intermediate gates
+  // still belong in the expression, since later arithmetic can use their zeros.
+  const guards = [];
+  let end = prog.insns.length;
+  while (end > 0) {
+    const { op, dst, srcA, srcB } = unpackInsn(prog.insns[end - 1]);
+    if (op !== GBC_OP.POS_GATE || dst !== prog.outReg || srcB !== dst || srcA >= 16) break;
+    guards.unshift(`${sym[srcA]} > 0`);
+    end--;
+  }
+
+  for (let pc = 0; pc < end; pc++) {
     const { op, dst: dstRaw, srcA, srcB } = unpackInsn(prog.insns[pc]);
     const dst = dstRaw >= 24 && dstRaw < 32 ? dstRaw : 24;
     const A = sym[srcA & 31] ?? "0";
@@ -381,7 +393,7 @@ export function decompileGbcRule(prog) {
   return {
     id: prog.id,
     generator: prog.generator,
-    when: "true",
+    when: guards.length ? guards.join(" && ") : "true",
     expr,
     hypothesis: usesStateful
       ? `Decompiled causal stateful GBC bytecode (${prog.byteLength} B)`
@@ -422,7 +434,7 @@ export function decompileGbcToLawBook(domainName, programs, metadata = {}) {
  * Compile simple readable linear/constant/gated `LawBook` rules into compact `GBC` bytecode.
  */
 export function compileSimpleRuleToGbc(rule, featureNames) {
-  const fMap = new Map(featureNames.map((n, i) => [n, i]));
+  const fMap = new Map(featureNames.slice(0, 16).map((n, i) => [n, i]));
   const expr = String(rule.expr ?? "").trim();
   const when = String(rule.when ?? "true").trim();
   const consts = new Int16Array(GBC_MAX_CONSTS);
@@ -459,9 +471,14 @@ export function compileSimpleRuleToGbc(rule, featureNames) {
     }
   }
 
-  const whenPos = when.match(/^([A-Za-z_][A-Za-z0-9_]*)\s*>\s*0$/);
-  if (whenPos && fMap.has(whenPos[1])) {
-    insns.push(packInsn(GBC_OP.POS_GATE, 24, fMap.get(whenPos[1]), 24));
+  if (when && when !== "true" && when !== "1") {
+    for (const clause of when.split("&&")) {
+      const match = clause.trim().match(/^([A-Za-z_][A-Za-z0-9_]*)\s*>\s*0$/);
+      if (!match || !fMap.has(match[1])) {
+        throw new Error(`Unsupported guard for simple GBC compiler: ${when}`);
+      }
+      insns.push(packInsn(GBC_OP.POS_GATE, 24, fMap.get(match[1]), 24));
+    }
   }
   return createGbcProgram({
     id: rule.id,
