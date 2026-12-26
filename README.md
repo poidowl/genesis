@@ -22,7 +22,7 @@ python3 quickstart.py say
 | 層 / Layer | 配布物 / Shipped File | サイズ / Size | 中身 / Contents |
 | --- | --- | --- | --- |
 | **音素則（フル放電蒸留）** | `presets/orphan.voicelaws.json` | 385 KB (gzip ~72 KB) | 96 文・**524.25 秒の純合成音声**から蒸留した 40 音素 × 7 位相 × 129 ビン `{ U, A, P }` 規則表（人間録音 **0 秒**） |
-| **声（描画）/ Engine** | `concepts/genesis/quickstart/fs01_vocalizer.mjs` + `on_air/sparkless.cjs` | Pure JS | **唯一の発声経路 `FS01 (132 B/10ms) + Sparkless v2`**（36帯域シルク息・母音追従位相＋黄金角分散・破裂音VOT保護・`MIMI SOLO = 0`・`SOBER_CRISP 100%`・`Link 0.83`・`Air-Caress 90%`・WASM 0 B） |
+| **声（描画）/ Engine** | `concepts/genesis/quickstart/fs01_vocalizer.mjs` + `phonology.mjs` + `on_air/sparkless.cjs` | Pure JS | **唯一の発声経路 `FS01 (132 B/10ms) + Sparkless v2`**（36帯域シルク息・母音追従位相＋黄金角分散・破裂音VOT保護・連続無声化ガード＆アスピレーション橋渡し・`MIMI SOLO = 0`・`SOBER_CRISP 100%`・`Link 0.83`・`Air-Caress 90%`・WASM 0 B） |
 | **器（個性）/ Vessel** | `presets/orphan.vessel.json` ほか内蔵 7 器 | ~670 B | 30 自由度＋1 ゲージの幾何リー群（相対モーフィング対応・人間録音 0 B） |
 | **知（規則）/ LawBook** | `presets/default.lawbook.json` | ~2.5 KB | 零 `eval` 記号 AST の韻律・呼吸・調音ルール |
 | **耳（反証）/ Ear** | `src/mimi_audit.mjs`, `src/cross_band_link.mjs` | Pure JS | ニューラル推論ゼロの破綻・チート監査 |
@@ -30,8 +30,8 @@ python3 quickstart.py say
 ## いろいろな使い方 / Commands
 
 ```sh
-# 好きな言葉をかなで発声・声の測地線ブレンド・因果発火トレース表示
-node genesis.mjs say "こんにちは、じぇねしすです！" --voice orphan:0.6+yorukaze:0.4 --trace
+# 好きな言葉をかな（または定番漢字）・アクセント核マーカー（' / ’ / ꜜ）付きで発声・ブレンド・因果トレース
+node genesis.mjs say "あ'めがふって、き'くのはながさきました。" --voice orphan:0.6+yorukaze:0.4 --trace
 
 # 内蔵 0 KB 話者プリセット一覧（orphan / hidamari_quickstart / akina_mc / yorukaze / haku_baritone / suzume_bright / neutral）
 node genesis.mjs voices
