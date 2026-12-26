@@ -76,7 +76,6 @@ const round5 = (x) => Number(Number(x).toFixed(5));
 
 const _vocalDomain = createVocalLawDomain({ mode: "ear" });
 let _cachedDefaultVoiceLaws = null;
-let _defaultLawSig = null;
 
 function tryDecodeGvoxSpec(spec) {
   if (spec instanceof Uint8Array || Buffer.isBuffer(spec)) {
@@ -140,15 +139,6 @@ export function loadDefaultVessel() {
 export function loadHidamariVessel() {
   const doc = JSON.parse(fs.readFileSync(HIDAMARI_VESSEL_PATH, "utf8"));
   return VesselOp.fromJSON(doc);
-}
-
-function lawBookSignature(lb) {
-  return JSON.stringify(lb.rules.map((r) => [r.id, r.generator, r.when, r.expr]));
-}
-
-function isDefaultLawBook(lb) {
-  if (!_defaultLawSig) _defaultLawSig = lawBookSignature(loadDefaultLawBook());
-  return lawBookSignature(lb) === _defaultLawSig;
 }
 
 export function resolveQuickstartLawBook(spec = DEFAULT_LAWBOOK_PATH) {
@@ -248,8 +238,11 @@ function buildLawFrameOp(vOp) {
   if (Math.abs(vOp.dSt) > 1e-9 || Math.abs(vOp.dDb) > 1e-9) {
     ops.push(FrameOp.prosodyShift(vOp.dSt, vOp.dDb));
   }
-  if (vOp.breathMix > 1e-9) ops.push(FrameOp.whisper(clamp(vOp.breathMix, 0.0, 0.9)));
-  return ops.length ? composeOps(...ops) : FrameOp.identity();
+  if (Math.abs(vOp.breathMix) > 1e-9) {
+    const breath = FrameOp.whisper(Math.min(Math.abs(vOp.breathMix), 0.9));
+    ops.push(vOp.breathMix < 0 ? breath.inverse() : breath);
+  }
+  return ops.length ? composeOps(...ops) : null;
 }
 
 function frameToVocalState(fr) {
@@ -340,59 +333,85 @@ function applyRelativeVesselToFrames(frames, rel, basePitchSt = 7.376) {
   return out;
 }
 
-function applyCustomLawDeltasToFrames(frames, defaultLaws, customLaws, lawPlanItems) {
-  // Group active phrase spans in generated frames
-  const spans = [];
-  let i = 0;
-  while (i < frames.length) {
-    if (!frames[i]) {
-      i++;
-      continue;
-    }
-    let j = i;
-    while (j < frames.length && frames[j]) j++;
-    spans.push([i, j]);
-    i = j;
-  }
-  const phrases = lawPlanItems.filter((it) => it.kind === "phrase");
-  const out = frames.slice();
-
-  for (let pIdx = 0; pIdx < Math.min(spans.length, phrases.length); pIdx++) {
-    const [lo, hi] = spans[pIdx];
-    const segs = phrases[pIdx].segments;
-    if (!segs.length || hi <= lo) continue;
-
-    const deltas = segs.map((seg) => {
-      const a = defaultLaws.operatorAt(_vocalDomain, seg.features).op;
-      const b = customLaws.operatorAt(_vocalDomain, seg.features).op;
-      return {
-        dSt: b.dSt - a.dSt,
-        dDb: b.dDb - a.dDb,
-        dAlpha: b.dAlpha - a.dAlpha,
-        dLogLam: b.dLogLam - a.dLogLam,
-        breathMix: Math.max(0.0, b.breathMix - a.breathMix),
-      };
-    });
-
-    const pLen = hi - lo;
-    for (let t = lo; t < hi; t++) {
-      const u = (t - lo + 0.5) / pLen;
-      const sIdx = Math.min(deltas.length - 1, Math.floor(u * deltas.length));
-      const d = deltas[sIdx];
-      if (
-        Math.abs(d.dSt) < 1e-9 &&
-        Math.abs(d.dDb) < 1e-9 &&
-        Math.abs(d.dAlpha) < 1e-9 &&
-        Math.abs(d.dLogLam) < 1e-9 &&
-        d.breathMix < 1e-9
-      ) {
-        continue;
+// U/A/P already represents the preset performance. Evaluate each rule once
+// per linguistic event and apply only the change from that reference. The
+// empty-prosody discovery path uses a zero reference instead.
+function planLawControls(reading, book, reference) {
+  const plan = [];
+  for (const item of parseKanaSegments(reading)) {
+    const pause = item.kind === "pause";
+    const segments = pause ? [item] : item.segments;
+    for (const [i, seg] of segments.entries()) {
+      const { features, group, symbol = "_" } = seg;
+      const { op, fired } = book.operatorAt(_vocalDomain, features);
+      const base = reference.operatorAt(_vocalDomain, features).op;
+      const delta = { dLogDur: op.dLogDur - base.dLogDur };
+      if (!pause) {
+        // There is no previous spectrum to retain at a phrase onset.
+        delta.dCoartic = i === 0 ? 0 : op.dCoartic - base.dCoartic;
+        delta.dSt = op.dSt - base.dSt;
+        delta.dDb = op.dDb - base.dDb;
+        delta.dAlpha = op.dAlpha - base.dAlpha;
+        delta.dLogLam = op.dLogLam - base.dLogLam;
+        delta.breathMix = op.breathMix - base.breathMix;
       }
-      const op = buildLawFrameOp(d);
-      out[t] = toGenesisFrame(op.apply(frameToVocalState(out[t])));
+      plan.push({ kind: pause ? "pause" : "seg", group, symbol, features, fired, op, delta });
     }
   }
-  return out;
+  return plan;
+}
+
+function eventControlsForVessel(plan, rel) {
+  // AKINA already applies logSpeed to speech and gaps. Ask the vessel for
+  // just the remaining duration factors so speed is counted exactly once.
+  const { vowelTilt, pauseScale, finalLengthening, coarticulationLogit } = rel;
+  const timing = new VesselOp({ vowelTilt, pauseScale, finalLengthening });
+  return plan.map(({ group, symbol, features, delta }) => {
+    const role = features.isNucleus ? "nucleus" : features.isObstruent ? "obstruent" : "sonorant";
+    const scale = timing.durationScale({
+      role,
+      isFinalNucleus: features.isPhraseFinal,
+      isPause: features.isPause,
+    });
+    return {
+      group,
+      symbol,
+      durationScale: clamp(scale, Math.exp(-1), Math.exp(1)),
+      dLogDur: delta.dLogDur,
+      dCoartic: (delta.dCoartic ?? 0) + coarticulationLogit,
+    };
+  });
+}
+
+function roundControls(op) {
+  return Object.fromEntries(Object.entries(op).map(([key, value]) => [key, round5(value)]));
+}
+
+function applyLawPlan({ frames, events }, plan) {
+  // AKINA validates the event order and consumes duration and retention
+  // before articulation. Use the final revoiced spans for all frame edits.
+  return plan.map(({ op, delta, ...step }, i) => {
+    const eventIndex = i + 1; // skip the fixed lead-in
+    const { lo, hi, symbol } = events[eventIndex];
+    if (step.kind === "seg") {
+      const transform = buildLawFrameOp(delta);
+      if (transform) {
+        for (let t = lo; t < hi; t++) {
+          frames[t] = toGenesisFrame(transform.apply(frameToVocalState(frames[t])));
+        }
+      }
+    }
+    return {
+      ...step,
+      eventIndex,
+      renderedSymbol: symbol,
+      lo,
+      hi,
+      hops: hi - lo,
+      ...roundControls(step.kind === "pause" ? { dLogDur: op.dLogDur } : op),
+      delta: roundControls(delta),
+    };
+  });
 }
 
 /**
@@ -455,77 +474,24 @@ export function speakGenesis(
   const speed = clamp(Math.exp(relVessel.logSpeed), 0.55, 1.85);
 
   const isEmptyLaws = resolvedLaws.rules.length === 0;
-  const isDefaultLaws = isDefaultLawBook(resolvedLaws);
   const useEmptyProsodyBase = resolvedLaws.metadata?.baseline === "empty_prosody";
 
   const reading = normalizeQuickstartText(text);
-  const gen = generateWithPhonology(
-    reading,
-    activeVoiceLaws,
-    isEmptyLaws
-      ? {
-          options: useEmptyProsodyBase ? "UA" : "A",
-          speed,
-          direction: "level",
-          variants: useEmptyProsodyBase,
-          link: false,
-        }
-      : useEmptyProsodyBase
-        ? { options: "UA", speed, direction: "level", variants: true, link: false }
-        : { options: "UAP", speed, direction: "auto", variants: true, link: Boolean(activeVoiceLaws.P?.link) },
-  );
-
-  const lawPlanItems = parseKanaSegments(reading);
-  const trace = [];
-  const activeEvents = gen.events.filter((ev) => ev.group >= 0);
-  let evCursor = 0;
-
-  for (const item of lawPlanItems) {
-    if (item.kind === "pause") {
-      const { op: vOp, fired } = resolvedLaws.operatorAt(_vocalDomain, item.features);
-      const baseHops = item.features.isLongPause ? 31 : 19;
-      const hops = Math.round(clamp((baseHops * Math.exp(vOp.dLogDur)) / speed, 4, 96));
-      trace.push({
-        kind: "pause",
-        symbol: "_",
-        hops,
-        dLogDur: round5(vOp.dLogDur),
-        features: item.features,
-        fired,
-      });
-      continue;
-    }
-    for (const seg of item.segments) {
-      const { op: vOp, fired } = resolvedLaws.operatorAt(_vocalDomain, seg.features);
-      const matchedEv = activeEvents[evCursor++];
-      const baseHops = matchedEv ? matchedEv.hi - matchedEv.lo : (seg.features.isNucleus ? 9 : 6);
-      const hops = isEmptyLaws
-        ? Math.max(2, baseHops)
-        : Math.round(clamp(baseHops * Math.exp(vOp.dLogDur * 0.25), 2, 40));
-      trace.push({
-        kind: "seg",
-        symbol: seg.symbol,
-        group: item.group,
-        hops,
-        dSt: round5(vOp.dSt),
-        dDb: round5(vOp.dDb),
-        dLogDur: round5(vOp.dLogDur),
-        dCoartic: round5(vOp.dCoartic),
-        dAlpha: round5(vOp.dAlpha),
-        dLogLam: round5(vOp.dLogLam),
-        breathMix: round5(vOp.breathMix),
-        features: seg.features,
-        fired,
-      });
-    }
-  }
-
+  const reference = isEmptyLaws || useEmptyProsodyBase
+    ? LawBook.empty("vocal_operators")
+    : loadDefaultLawBook();
+  const plan = planLawControls(reading, resolvedLaws, reference);
+  const useProsody = !isEmptyLaws && !useEmptyProsodyBase;
+  const gen = generateWithPhonology(reading, activeVoiceLaws, {
+    options: useProsody ? "UAP" : useEmptyProsodyBase ? "UA" : "A",
+    speed,
+    direction: useProsody ? "auto" : "level",
+    variants: useProsody || useEmptyProsodyBase,
+    link: useProsody && Boolean(activeVoiceLaws.P?.link),
+    eventControls: eventControlsForVessel(plan, relVessel),
+  });
+  const trace = applyLawPlan(gen, plan);
   let frames = gen.frames;
-  if (useEmptyProsodyBase && !isEmptyLaws) {
-    frames = applyCustomLawDeltasToFrames(frames, LawBook.empty("vocal_operators"), resolvedLaws, lawPlanItems);
-  } else if (!isDefaultLaws && !isEmptyLaws) {
-    frames = applyCustomLawDeltasToFrames(frames, loadDefaultLawBook(), resolvedLaws, lawPlanItems);
-  }
   if (!isExactAnchor) {
     const basePitchSt = activeVoiceLaws.meta?.medianPitchSt ?? 7.376;
     frames = applyRelativeVesselToFrames(frames, relVessel, basePitchSt);

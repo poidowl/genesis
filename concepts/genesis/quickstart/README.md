@@ -42,3 +42,11 @@ node concepts/genesis/quickstart/cli.mjs pack /path/to/standalone-genesis
 ```
 
 オフライン単一 HTML スタジオは [web/index.html](./web/index.html) をそのままブラウザで開いて使えます。
+
+## 規則を変えて結果を確認する
+
+JS 版は同梱の `concepts/genesis/quickstart/presets/default.lawbook.json` を基準に、変更分を発声計画に適用する。基準ファイルは残し、編集したコピーを `speakGenesis(text, { lawBook })` に渡す。空の韻律から探索する場合はゼロを基準にする。
+
+- `trace` の `dLogDur` などは規則の出力、`delta` は基準との差分。実際に鳴る範囲は `lo` 以上 `hi` 未満の10ミリ秒単位で、`hops` はその長さ。先頭と末尾の固定無音は含まない。
+- `log_dur` は母音や子音、間の長さに、`coartic_logit` は直前の音の響きを引き継ぐ割合に効く。句の先頭で前の句の響きは引き継がない。声の設定にある母音と子音の時間配分、間、句末の伸び、前の音の残り方も反映する。
+- GBC の簡易コンパイラは `isPhraseFinal > 0 && isQuestion > 0` のような条件を保存する。解釈できない条件はエラーにする。Blood 版の `say` が直接読むのは GVOX。詳細は [ネイティブ版の仕様](blood/README.md) を参照。

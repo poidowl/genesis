@@ -120,7 +120,7 @@ function split(text, stationTargets) {
   if (!parts.length || moras.length) throw Error("かなを入力してください");
   return parts;
 }
-function plan(text, { U, A, P, moraNotes }, options, speed, direction, variants, fixed, station) {
+function plan(text, { U, A, P, moraNotes }, options, speed, direction, variants, fixed, station, eventControls) {
   if (!(speed >= 0.5 && speed <= 2) || !["auto", "level", "pooled", "rise", "fall"].includes(direction))
     throw Error("速度か抑揚指定が範囲外です");
   if (!/^(U?A?P?)$/.test(options)) throw Error("操作は U A P の順で指定してください");
@@ -131,6 +131,22 @@ function plan(text, { U, A, P, moraNotes }, options, speed, direction, variants,
     if (!Number.isSafeInteger(hops) || hops <= 0) throw Error("Invalid phone duration");
     timeline.push({ ...q, lo: now, hi: now + hops });
     now += hops;
+  }
+  // Only linguistic events (including interior pauses) have controls. Scale
+  // native U timing with the vessel, then edit the resulting 10 ms span before
+  // sampling phrase contours and stop releases. Both edge pads stay fixed.
+  function duration(group, spelling, hops, max = 96) {
+    const control = eventControls?.[timeline.length - 1];
+    if (eventControls && (control?.group !== group || control.symbol !== spelling))
+      throw Error("Phone control mismatch at event " + timeline.length);
+    const { durationScale = 1, dLogDur = 0, dCoartic = 0 } = control ?? {};
+    if (!(durationScale > 0) || ![durationScale, dLogDur, dCoartic].every(Number.isFinite))
+      throw Error("Invalid phone control");
+    if (fixed && group >= 0) return fixed;
+    const min = group < 0 ? 1 : 2;
+    const native = Math.max(min, even((hops * durationScale) / speed));
+    if (!dLogDur) return native;
+    return clamp(even(native * Math.exp(dLogDur)), min, Math.max(max, native));
   }
   const pause = (hops) => append({ symbol: "_", group: -1 }, hops);
   pause(8);
@@ -213,21 +229,22 @@ function plan(text, { U, A, P, moraNotes }, options, speed, direction, variants,
           nextPair: A.pairs[e.requested + "|" + dst] || 0,
           support: A.counts[symbol],
         },
-        fixed || Math.max(2, even(hops / speed)),
+        duration(group, e.spelling, hops, even((40 + e.long * centre) / speed)),
       );
     });
     if (group < parts.length - 1) {
       let end = "。.!?".includes(bound);
       const gap = options.includes("U") ? U[end ? "long" : "short"] : end ? 55 : 20;
-      pause(Math.max(1, even(gap / speed)));
+      pause(duration(-1, "_", gap));
     }
   });
   pause(12);
+  if (eventControls && eventControls.length !== timeline.length - 2) throw Error("Phone control count mismatch");
   if (now > 3000) throw Error("30秒以内に収まるように読みを短くしてください");
   if (moraNotes && moraIndex !== moraNotes.length) throw Error("Incompatible reading");
   return timeline;
 }
-function articulation(e, A, previous, useA) {
+function articulation(e, A, previous, useA, dCoartic = 0) {
   const s = e.symbol,
     kind = family(s),
     n = e.hi - e.lo;
@@ -235,7 +252,13 @@ function articulation(e, A, previous, useA) {
   e.contact_keys = [];
   if (useA) {
     if (previous) {
-      const k = A.memory[kind].k;
+      let k = A.memory[kind].k;
+      if (dCoartic) {
+        // Shift the odds of retaining each learned spectral knot. Zero and
+        // unit probabilities stay fixed, and the shared model stays intact.
+        const odds = Math.exp(clamp(dCoartic, -40, 40));
+        k = k.map((p) => (p * odds) / (1 - p + p * odds));
+      }
       e.retention = k;
       for (let i = 0; i < 7; i++)
         for (let j = 0; j < 129; j++) law[i][j] = k[i] * previous[j] + (1 - k[i]) * law[i][j];
@@ -302,6 +325,7 @@ export function generate(
     variants = false,
     fixed = null,
     station = false,
+    eventControls = null,
   } = {},
 ) {
   if (model?.version !== 1 || model.hop_ms !== 10 || !model.U || !model.A || !model.P) throw Error("Expected v1 and 10 ms per hop");
@@ -312,7 +336,7 @@ export function generate(
   if (link) gain += P.link.slope * offset;
   if (fixed != null && (!Number.isInteger(fixed) || fixed < 2 || fixed > 40))
     throw Error("Invalid fixed duration");
-  const events = plan(text, model, options, speed, direction, variants, fixed, station);
+  const events = plan(text, model, options, speed, direction, variants, fixed, station, eventControls);
   const frames = [];
   for (let start = 0; start < events.length; ) {
     const e0 = events[start];
@@ -326,8 +350,9 @@ export function generate(
     const begin = e0.lo,
       size = events[end - 1].hi - begin;
     let previous = null;
-    for (const e of events.slice(start, end)) {
-      const { rows, tail } = articulation(e, A, previous, options.includes("A"));
+    for (let j = start; j < end; j++) {
+      const e = events[j];
+      const { rows, tail } = articulation(e, A, previous, options.includes("A"), eventControls?.[j - 1].dCoartic);
       previous = tail;
       const st = [];
       rows.forEach((row, i) => {
