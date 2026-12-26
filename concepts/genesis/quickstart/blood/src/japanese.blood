@@ -381,9 +381,98 @@ fn apply_tokyo_devoicing_guard(g: bgenesis.gvox.GvoxGenome, mut segs: [Seg]) {
     }
 }
 
+/// GVOX v1 stores the absolute VesselOp, but the U/A/P laws already contain
+/// the reference performance. Use the shipped orphan on the wire grid (1/1000)
+/// as the identity. See operators/vessel.mjs, inverse().then(target).
+fn relative_vessel(v: [f64]) -> Vec<f64> {
+    let a = [
+        1.178f64, 0.250, 0.0,
+        0.042, 0.468, 1.404, -0.746,
+        -0.102, -1.122, 0.299, 1.037,
+        0.450, 0.603, 1.332, 0.970, 0.954,
+        1.0, 0.946, 3.477, 0.402, -0.556, -0.123, 0.0, 2.115,
+        0.146, 0.450, -0.013, -0.057, -0.583, -3.500, 0.0,
+    ]
+    let r: Vec<f64> = Vec.filled(31u64, 0.0)
+    for i in 0..31u64 { r[i] = v[i] - a[i] }
+    r[0] = v[0] / a[0]
+    // c0 is a redundant absolute envelope offset. Level has its own lane.
+    r[2] = 0.0
+    let rotation = 2.0 * std.f64.PI / std.f64.ln(100.0) * std.f64.ln(r[0])
+    for j in 0..4u64 {
+        let theta = (j + 1u64).to_f64() * rotation
+        let c = std.f64.cos(theta)
+        let s = std.f64.sin(theta)
+        let ac = a[3u64 + j]
+        let asn = a[7u64 + j]
+        r[3u64 + j] = v[3u64 + j] - (ac * c - asn * s)
+        r[7u64 + j] = v[7u64 + j] - (ac * s + asn * c)
+    }
+    for i in 11..18u64 { r[i] = v[i] / a[i] }
+    for i in 18..22u64 { r[i] = v[i] - r[17] * a[i] }
+    r
+}
+
+/// The four log-frequency basis pairs and five aperiodic power gains are
+/// constant across the utterance. Compute them outside the 10 ms loop.
+fn spectral_delta(r: [f64]) -> Vec<f64> {
+    let shape: Vec<f64> = Vec.with_capacity(bgenesis.gvox.N_ENV)
+    let alpha = bgenesis.math_dsp.clamp_f64(0.65 * r[1], -0.8, 0.8)
+    let omega = 2.0 * std.f64.PI / std.f64.ln(100.0)
+    for k in 0..bgenesis.gvox.N_ENV {
+        let ratio = bgenesis.math_dsp.max_f64(0.5, k.to_f64()) * 93.75 / 1000.0
+        let db = -10.0 * std.f64.log10(ratio) * alpha
+        for j in 0..4u64 {
+            let phase = (j + 1u64).to_f64() * omega * std.f64.ln(ratio)
+            db += bgenesis.math_dsp.clamp_f64(0.45 * r[3u64 + j], -1.2, 1.2) * std.f64.cos(phase)
+            db += bgenesis.math_dsp.clamp_f64(0.45 * r[7u64 + j], -1.2, 1.2) * std.f64.sin(phase)
+        }
+        shape.push(db)
+    }
+    shape
+}
+
+fn shape_envelope(mut env: [f64], shape: [f64], stretch: f64) {
+    // In-place resampling: always read the untouched side of the source.
+    for i in 0..bgenesis.gvox.N_ENV {
+        let k = if stretch > 1.0 { 128u64 - i } else { i }
+        let src = bgenesis.math_dsp.max_f64(0.5, k.to_f64()) / stretch
+        let pos = if src <= 0.5 { 0.0 } else { bgenesis.math_dsp.min_f64(128.0, src) }
+        if pos >= 128.0 {
+            env[k] = env[128] + shape[k]
+            continue
+        }
+        let lo = pos.floor().to_u64()
+        env[k] = env[lo] + (pos - lo.to_f64()) * (env[lo + 1u64] - env[lo]) + shape[k]
+    }
+}
+
+fn is_nucleus(sym: str) -> bool {
+    is_vowel(sym) || sym.eq("N")
+}
+
+fn duration_weight(sym: str) -> f64 {
+    let fam = phone_family(sym)
+    if is_nucleus(sym) { 1.0 }
+    else if fam.eq("nasal") || fam.eq("glide") { 0.25 }
+    else { -0.5 }
+}
+
 /// Plan 10 ms vocal frames directly from a `GvoxGenome` + Japanese text + pitch offset.
 pub fn synthesize_frames(g: bgenesis.gvox.GvoxGenome, text: str, pitch_offset_st: f64) -> Vec<bgenesis.sparkless.VocalFrame> {
     let phrases = parse_phrases(text)
+    let r = relative_vessel(g.vessel31.view_of())
+    let stretch = bgenesis.math_dsp.clamp_f64(r[0], 0.72, 1.38)
+    let reshape = stretch != 1.0
+    for j in 1..11u64 { if r[j] != 0.0 { reshape = true } }
+    let shape = if reshape { spectral_delta(r.view_of()) } else { Vec.new() }
+    let power: Vec<f64> = Vec.with_capacity(5u64)
+    for b in 0..5u64 {
+        power.push(bgenesis.math_dsp.clamp_f64(std.f64.pow(r[11u64 + b], 0.55), 0.5, 1.8))
+    }
+    let range = bgenesis.math_dsp.clamp_f64(r[17], 0.65, 1.45)
+    let speed = bgenesis.math_dsp.clamp_f64(std.f64.exp(r[24]), 0.55, 1.85)
+    let memory_odds = std.f64.exp(r[28])
     let frames: Vec<bgenesis.sparkless.VocalFrame> = Vec.with_capacity(300u64)
 
     // Leading silence (8 hops = 80 ms)
@@ -400,7 +489,9 @@ pub fn synthesize_frames(g: bgenesis.gvox.GvoxGenome, text: str, pitch_offset_st
             continue
         }
 
-        // 1. Duration planning (U)
+        // 1. Duration planning (U), using the requested phone before proxying.
+        let last_nucleus = n_seg
+        for i in 0..n_seg { if is_nucleus(segs[i].sym) { last_nucleus = i } }
         let durs: Vec<u64> = Vec.with_capacity(n_seg)
         let p_idxs: Vec<i64> = Vec.with_capacity(n_seg)
         let phrase_hops: u64 = 0u64
@@ -421,7 +512,9 @@ pub fn synthesize_frames(g: bgenesis.gvox.GvoxGenome, text: str, pitch_offset_st
             if k3 >= 0i64 { u_off += g.u_effects[k3.to_u64()].offset_q.to_f64() / 100.0 }
             let centre = g.targets[p_idx.to_u64()].u_centre
             let hops_f = bgenesis.math_dsp.clamp_f64(centre * std.f64.exp(u_off), 2.0, 40.0) + segs[i].is_long.to_f64() * centre
-            let hops = bgenesis.math_dsp.round_even_f64(hops_f)
+            let log_dur = duration_weight(segs[i].sym) * r[25] + (if i == last_nucleus { r[27] } else { 0.0 })
+            let scale = std.f64.exp(bgenesis.math_dsp.clamp_f64(log_dur, -1.0, 1.0)) / speed
+            let hops = bgenesis.math_dsp.round_even_f64(hops_f * scale)
             let hi = if hops < 2i64 { 2u64 } else { hops.to_u64() }
             durs.push(hi)
             phrase_hops += hi
@@ -453,6 +546,10 @@ pub fn synthesize_frames(g: bgenesis.gvox.GvoxGenome, text: str, pitch_offset_st
                 if mem_idx >= 0i64 {
                     for sl in 0..7u64 {
                         let k_ret = g.memory[mem_idx.to_u64()].k_q[sl].to_f64() / 100.0
+                        if r[28] != 0.0 && k_ret > 0.0 && k_ret < 1.0 {
+                            let odds_num = k_ret * memory_odds
+                            k_ret = odds_num / (1.0 - k_ret + odds_num)
+                        }
                         for d in 0..bgenesis.gvox.N_ENV {
                             slices.envs[sl][d] = k_ret * prev_tail_env[d] + (1.0 - k_ret) * slices.envs[sl][d]
                         }
@@ -564,6 +661,22 @@ pub fn synthesize_frames(g: bgenesis.gvox.GvoxGenome, text: str, pitch_offset_st
                 if segs[i].acc {
                     p_st += 2.0 * std.f64.sin(std.f64.PI * x)
                 }
+                // Relative VesselOp at the midpoint of this hop, inside this phrase.
+                let tau = ((seg_start_hop + hi).to_f64() + 0.5) / phrase_hops.to_f64()
+                let z = 12.0 * tau - 6.0
+                let u = bgenesis.math_dsp.max_f64(0.0, (tau - 0.72) / 0.28)
+                let tail = u * u
+                p_st += (range - 1.0) * (p_st - 7.376) + r[18] + r[19] * z / 10.0
+                    + r[20] * (14.0 - z * z) / 25.0 + r[21] * tail
+                p_db += r[22] + bgenesis.math_dsp.clamp_f64(0.35 * r[23], -3.5, 1.5) * tail
+                if ap[0] * ap[0] + ap[1] * ap[1] >= 0.7 {
+                    p_db += bgenesis.math_dsp.clamp_f64(0.35 * r[29], -2.5, 1.5)
+                }
+                if reshape { shape_envelope(mut env, shape.view_of(), stretch) }
+                let breath = std.f64.exp(bgenesis.math_dsp.clamp_f64(r[30], -0.6, 0.8) * tail)
+                for b in 0..5u64 {
+                    ap[b] = std.f64.sqrt(bgenesis.math_dsp.clamp_f64(ap[b] * ap[b] * power[b] * breath, 0.0, 1.0))
+                }
                 let hz = 220.0 * std.f64.pow(2.0, (p_st + pitch_offset_st) / 12.0)
                 frames.push(bgenesis.sparkless.VocalFrame {
                     active: true,
@@ -583,7 +696,8 @@ pub fn synthesize_frames(g: bgenesis.gvox.GvoxGenome, text: str, pitch_offset_st
 
         if pi + 1u64 < phrases.len() {
             let gap = if bound >= 1u8 { g.u_long } else { g.u_short }
-            let g_hops = if gap < 1u64 { 1u64 } else { gap }
+            let scaled = gap.to_f64() * std.f64.exp(bgenesis.math_dsp.clamp_f64(r[26], -1.0, 1.0)) / speed
+            let g_hops = bgenesis.math_dsp.max_f64(1.0, std.f64.round_ties_even(scaled)).to_u64()
             for _j in 0..g_hops {
                 frames.push(bgenesis.sparkless.rest_frame())
             }

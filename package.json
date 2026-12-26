@@ -15,7 +15,7 @@
     "voices": "node genesis.mjs voices",
     "domains": "node genesis.mjs domains",
     "discover": "node genesis.mjs discover --mode ear --rounds 4 --out out/discovered.lawbook.json",
-    "test": "node --test test/quickstart.test.mjs"
+    "test": "node --test"
   },
   "license": "MIT",
   "author": "poidowl"

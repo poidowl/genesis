@@ -72,6 +72,10 @@ export const STANDALONE_FILES = Object.freeze([
   "concepts/genesis/quickstart/presets/default.lawbook.json",
   "concepts/genesis/quickstart/presets/hidamari.vessel.json",
   "concepts/genesis/quickstart/web/index.html",
+  // Quickstart integration tests travel with the standalone tree.
+  "test/blood-vessel.test.mjs",
+  "test/gbc-guards.test.mjs",
+  "test/law-controls.test.mjs",
   // Optional native Blood v0.0.23 engine & exhaustive formal model checker
   "concepts/genesis/quickstart/blood/package.blood",
   "concepts/genesis/quickstart/blood/blood-lint.json",
@@ -136,7 +140,7 @@ const ROOT_PACKAGE_JSON = {
     voices: "node genesis.mjs voices",
     domains: "node genesis.mjs domains",
     discover: "node genesis.mjs discover --mode ear --rounds 4 --out out/discovered.lawbook.json",
-    test: "node --test test/quickstart.test.mjs",
+    test: "node --test",
   },
   license: "MIT",
   author: "poidowl",

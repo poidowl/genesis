@@ -19,3 +19,27 @@ blood check
 blood lint
 blood build -o ../../../../out/bgenesis
 ```
+
+## GVOX controls in native Japanese speech
+
+`bgenesis say` interprets the vessel relative to the shipped, quantized
+`orphan.gvox.txt`. GVOX v1 carries no per-file reference vessel or median
+pitch. Native speech uses the wire values of that preset and the 7.376 st
+pitch pivot from JS quickstart. JS keeps its full-precision JSON reference.
+The two planners need not produce identical samples.
+
+- Slots 0–10 shape the spectral envelope. Slot 2 (`c0`) stays neutral because
+  the compiler normalizes spectral power and level has a separate control.
+- Slots 11–15 scale aperiodic power. Slot 16 still controls Sparkless depth.
+- Slots 17–23 control pitch range, center, contour and level. The CLI pitch
+  offset is applied after these controls.
+- Slots 24–28 adjust speed, vowel balance, gaps, final length and carry from
+  the preceding phone. The leading 8 and trailing 12 hops are fixed.
+  Log-duration adjustments other than speed are bounded to ±1 before
+  exponentiation. Slot 29 adjusts noise-dominant frames and 30 the breath
+  at phrase endings.
+
+Build the binary as above, then run `npm test` at the repository root.
+The native integration test also accepts `BGENESIS=/path/to/bgenesis`.
+Without a binary that suite is skipped. The tests compare timing and PCM
+responses to edits. They do not rate perceived voice quality.

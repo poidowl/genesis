@@ -298,8 +298,13 @@ pub fn decode_bytes(packed: [u8]) -> GvoxGenome fails { bgenesis.math_dsp.Decode
     let p_base_db = rd_i16(mut r)?.to_f64() / 100.0
 
     let vessel31: Vec<f64> = Vec.with_capacity(31u64)
-    for _i in 0..31u64 {
-        vessel31.push(rd_i16(mut r)?.to_f64() / 1000.0)
+    for i in 0..31u64 {
+        let value = rd_i16(mut r)?.to_f64() / 1000.0
+        if i == 0u64 && (value < 0.35 || value > 2.85) { fail .BadFormat }
+        if i >= 11u64 && i <= 17u64 && value <= 0.0 {
+            fail .BadFormat
+        }
+        vessel31.push(value)
     }
 
     let mean_c: Vec<f64> = Vec.with_capacity(mean_dct_k)
