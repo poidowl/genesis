@@ -36,16 +36,19 @@ node genesis.mjs say "こんにちは、じぇねしすです！" --voice orphan
 # 内蔵 0 KB 話者プリセット一覧（orphan / hidamari_quickstart / akina_mc / yorukaze / haku_baritone / suzume_bright / neutral）
 node genesis.mjs voices
 
-# 手元のローカル WAV（1 本でも複数本・ディレクトリでも可）から HuBERT/PyWORLD なしで器と規則を抽出
+# 手元のローカル WAV（1 本でも複数本・ディレクトリでも可）から HuBERT/PyWORLD なしで { U, A, P } 規則表・器・韻律法則を抽出
 node genesis.mjs fit /path/to/my-voice.wav --kana "さくらがさく" --name my_voice
 
-# 追加 WAV を食わせて既存の器を測地線上で段階的に洗練
+# 追加 WAV を食わせて既存の器と { U, A, P } 規則表をベイズ段階更新（生波形 0 B）
 node genesis.mjs fit /path/to/more-wavs/ --base out/custom.vessel.json --name my_voice
+
+# 適応済みボイスで発声（--voicelaws 指定時は anchorVessel を自動適用）
+node genesis.mjs say "あたらしいこえお、きいてね。" --voicelaws out/custom.voicelaws.json --laws out/custom.lawbook.json
 
 # 録音ゼロの耳モードで 0 規則から法則を自己発見
 node genesis.mjs discover --mode ear --rounds 4 --out out/discovered.lawbook.json
 
-# 配布ファイルの監査（人間録音 0 秒・生波形ゼロを確認）
+# 配布ファイル・適応済みファイルの監査（人間録音 0 秒 / 生波形 0 B を確認）
 node genesis.mjs inspect presets/orphan.voicelaws.json
 node genesis.mjs inspect presets/orphan.vessel.json
 node genesis.mjs inspect presets/default.lawbook.json
