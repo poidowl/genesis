@@ -6,9 +6,16 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 
 import {
+  DEFAULT_GVOX_PATH,
   DEFAULT_SENTENCE,
   alignTranscriptHsmm,
+  breedGvox,
+  createDiscoveryDomain,
+  decodeGvox,
+  defaultEpisodesForDomain,
+  discoverBytecodeLaws,
   discoverQuickstartLaws,
+  encodeGvox,
   executeLawBookProgram,
   fitLocalVoice,
   listBuiltinVoices,
@@ -20,6 +27,7 @@ import {
   speakGenesis,
   transportVoiceLawsByVessel,
 } from "../concepts/genesis/quickstart/index.mjs";
+import { auditLawBook } from "../concepts/genesis/discovery/core.mjs";
 import { VesselOp, vesselDistance } from "../concepts/genesis/operators/index.mjs";
 import { encodeWav } from "../src/wav.mjs";
 
@@ -380,4 +388,32 @@ test("9. Multi-domain Anti-Goodhart discovery works on non-vocal coupled_oscilla
   const spoken = speakGenesis("こんにちは、じぇねしすです。", { lawBook: qs.lawBook });
   assert.equal(spoken.metrics.mimiSolo, 0);
   assert.equal(spoken.metrics.crossBandLink.status, "COHERENT");
+});
+
+test("10. Two-tier GVOX single-QR voice genome (<= 2953 B) & GBC register bytecode decompiler", () => {
+  const g = decodeGvox(path.resolve("presets/orphan.gvox.txt"));
+  assert.equal(g.audit.ok, true);
+  assert.equal(g.audit.fitsSingleQr, true);
+  assert.ok(g.audit.byteLength <= 2953);
+  assert.equal(g.voiceLawsAudit.ok, true);
+
+  const spoken = speakGenesis(DEFAULT_SENTENCE, { voice: "presets/orphan.gvox.txt" });
+  assert.equal(spoken.metrics.mimiSolo, 0);
+  assert.equal(spoken.metrics.crossBandLink.status, "COHERENT");
+
+  const baritoneGenome = encodeGvox(loadDefaultVoiceLaws(), resolveQuickstartVessel("haku_baritone"), { name: "baritone_ref" });
+  const child = breedGvox(DEFAULT_GVOX_PATH, baritoneGenome.spell, { mix: 0.4, mutate: 0.05, seed: 108, name: "orphan_child" });
+  assert.equal(child.audit.fitsSingleQr, true);
+  assert.ok(child.audit.byteLength <= 2953);
+  const childSpoken = speakGenesis("こんにちは、じぇねしすです。", { voice: child.spell });
+  assert.equal(childSpoken.metrics.mimiSolo, 0);
+
+  const gbc = discoverBytecodeLaws(
+    createDiscoveryDomain("coupled_oscillator"),
+    defaultEpisodesForDomain("coupled_oscillator"),
+    { rounds: 4, populationPerRound: 24, seed: 108 },
+  );
+  assert.equal(auditLawBook(gbc.lawBook.toJSON()).ok, true);
+  assert.ok(gbc.lawBook.rules.length >= 1);
+  assert.ok(gbc.final.holdoutLoss < gbc.baseline.holdoutLoss * 0.72);
 });

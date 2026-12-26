@@ -1,7 +1,7 @@
 {
   "name": "genesis-voice",
-  "version": "2.6.0-operators",
-  "description": "Instant-speak Genesis: Stem-separated 524s synthetic U/A/P laws + pure-JS FS01 + Sparkless v2 + Multi-Domain Anti-Goodhart Law Discovery (0 WASM, 0 human recordings, default voice orphan, MIT)",
+  "version": "2.7.0-operators",
+  "description": "Bloody Genesis (Two-Tier): 524s pure-JS FS01 + Sparkless v2 + Single-QR GVOX v1 voice genome (<=2953 B) + GBC v1 bytecode forge + optional native Blood v0.0.23 engine & formal verifier (0 WASM, 0 human recordings, default voice orphan, MIT)",
   "type": "module",
   "main": "./concepts/genesis/quickstart/index.mjs",
   "bin": {
