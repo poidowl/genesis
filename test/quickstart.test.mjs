@@ -8,8 +8,11 @@ import { execFileSync } from "node:child_process";
 import {
   DEFAULT_SENTENCE,
   alignTranscriptHsmm,
+  discoverQuickstartLaws,
+  executeLawBookProgram,
   fitLocalVoice,
   listBuiltinVoices,
+  listDiscoveryDomains,
   loadDefaultVessel,
   loadDefaultVoiceLaws,
   observePcm10ms,
@@ -62,6 +65,10 @@ test("1. Instant zero-setup Genesis speaks via 524s full-discharge FS01 + Sparkl
   assert.equal(res.metrics.crossBandLink.status, "COHERENT");
   assert.ok(res.metrics.crossBandLink.diffCosine >= 0.80, "Expected diffCosine >= 0.80");
   assert.ok(res.trace.some((t) => t.fired.length > 0));
+  const laws = loadDefaultVoiceLaws();
+  assert.equal(laws.meta.stemSeparated, true);
+  assert.ok(laws.A.targets.a[3][129] < 0.08);
+  assert.ok(laws.A.targets.a[3][132] > 0.75);
   const readmeTop = fs.readFileSync(path.resolve("README.md"), "utf8").split("\n").slice(0, 25).join("\n");
   assert.ok(readmeTop.includes("Node.js 20"), "Expected Node.js 20+ requirement in top 25 lines of README.md");
 });
@@ -347,4 +354,30 @@ test("8. Phonological consecutive-devoicing guard, pitch-accent nucleus markers,
   assert.equal(kanji.metrics.mimiSolo, 0);
   assert.ok(kanji.reading.includes("とうきょう"));
   assert.ok(kanji.reading.includes("じんこうちのう"));
+});
+
+test("9. Multi-domain Anti-Goodhart discovery works on non-vocal coupled_oscillator and quickstart FS01 ear", async () => {
+  const domains = listDiscoveryDomains().map((d) => d.name);
+  assert.ok(domains.includes("vocal_operators"));
+  assert.ok(domains.includes("coupled_oscillator"));
+
+  const dyn = await discoverQuickstartLaws({ domain: "coupled_oscillator", rounds: 5 });
+  assert.equal(dyn.audit.ok, true);
+  assert.equal(dyn.lawBook.domain, "coupled_oscillator");
+  assert.ok(dyn.lawBook.rules.length >= 1);
+  assert.ok(dyn.final.holdoutLoss < dyn.baseline.holdoutLoss * 0.55);
+  assert.equal(dyn.final.trainFalsifiers.ok, true);
+  assert.equal(dyn.final.holdoutFalsifiers.ok, true);
+  const dynExec = executeLawBookProgram(dyn.lawBook);
+  assert.ok(dynExec.trace.length > 0);
+
+  const qs = await discoverQuickstartLaws({ domain: "vocal_operators", mode: "quickstart", rounds: 3, maxFullEvalsPerRound: 3 });
+  assert.equal(qs.audit.ok, true);
+  assert.equal(qs.lawBook.metadata.baseline, "empty_prosody");
+  assert.ok(qs.lawBook.rules.length >= 1);
+  assert.equal(qs.final.trainFalsifiers.ok, true);
+  assert.equal(qs.final.holdoutFalsifiers.ok, true);
+  const spoken = speakGenesis("こんにちは、じぇねしすです。", { lawBook: qs.lawBook });
+  assert.equal(spoken.metrics.mimiSolo, 0);
+  assert.equal(spoken.metrics.crossBandLink.status, "COHERENT");
 });
