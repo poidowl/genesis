@@ -1,11 +1,11 @@
 # Genesis
 
-**kawaii・読める・録音ゼロ・そのまま鳴るオープンソース**
+**読める・録音ゼロ・WASM ゼロ・純 JS `FS01 + Sparkless` でそのまま鳴るオープンソース**
 
-ダウンロードして **1 コマンド打つだけ**で、その場で澄んだ第一声（`orphan`、48 kHz）が鳴ります。
-**HuBERT も、PyWORLD も、C++ コンパイラも、外部音声ダウンロードも、`.venv` も不要です。**
+ダウンロードして **1 コマンド打つだけ**で、純 JS の `FS01 (132 B/10ms) + Sparkless v2` が既定ボイス **`orphan`**（48 kHz）で即座に鳴ります。
+**WASM も、HuBERT も、PyWORLD も、C++ コンパイラも、外部音声ダウンロードも、`.venv` も不要です。**
 
-Run **one command** after cloning and Genesis speaks immediately with its default crisp crystal voice (**`orphan`**, 48 kHz) — **no HuBERT, no PyWORLD, no C++ compiler, no third-party voice downloads, and no `.venv`.**
+Run **one command** after cloning and Genesis speaks immediately through pure-JS **`FS01 + Sparkless v2`** (**`orphan`**, 48 kHz) — **no WASM, no HuBERT, no PyWORLD, no C++ compiler, no third-party voice downloads, and no `.venv`.**
 
 ```sh
 node genesis.mjs say
@@ -21,13 +21,13 @@ python3 quickstart.py say
 
 | 層 / Layer | 配布物 / Shipped File | サイズ / Size | 中身 / Contents |
 | --- | --- | --- | --- |
-| **既定第一声 / Default Voice** | `presets/orphan.vessel.json` + `orphan_crystal.mjs` | ~600 B + 15 KB | `orphan`（48 kHz クリスタル描画・`MIMI SOLO = 0`・`Link = 0.824`・録音 0 B） |
-| **体（変換）/ Algebra** | `concepts/genesis/operators/` | Pure JS | 真空 `Ω₀` → 7 ノット VOT・調音結合・`FS01/132` / `AKINA DM02` |
-| **器（個性）/ Vessel** | `presets/hidamari.vessel.json` ほか内蔵 7 器 | ~600 B | 30 自由度＋1 ゲージの幾何リー群（録音 0 B） |
-| **知（規則）/ LawBook** | `presets/default.lawbook.json` | ~2 KB | 零 `eval` 記号 AST の韻律・呼吸・調音ルール（参照表 0 B） |
+| **声（描画）/ Engine** | `concepts/genesis/quickstart/fs01_vocalizer.mjs` + `on_air/sparkless.cjs` | Pure JS | **唯一の発声経路 `FS01 (132 B/10ms) + Sparkless v2`**（黄金角位相分散・非線形 F1/F2 スマイル・反ホンク・`MIMI SOLO = 0`・WASM 0 B） |
+| **体（変換）/ Algebra** | `concepts/genesis/operators/` | Pure JS | 真空 `Ω₀` → 7 ノット VOT・調音結合 |
+| **器（個性）/ Vessel** | `presets/orphan.vessel.json` ほか内蔵 7 器 | ~760 B | 30 自由度＋1 ゲージの幾何リー群（録音 0 B） |
+| **知（規則）/ LawBook** | `presets/default.lawbook.json` | ~2.5 KB | 零 `eval` 記号 AST の韻律・呼吸・調音ルール（参照表 0 B） |
 | **耳（反証）/ Ear** | `src/mimi_audit.mjs`, `src/cross_band_link.mjs` | Pure JS | ニューラル推論ゼロの破綻・チート監査 |
 
-すべて `auditLawBook` と `auditVesselPrivacy` で自動監査されており、録音波形や音素ビン参照表は 1 バイトも含みません。
+すべて `auditLawBook` と `auditVesselPrivacy` で自動監査されており、録音波形・WASM バイナリ・音素ビン参照表は 1 バイトも含みません。
 
 ## いろいろな使い方 / Commands
 
@@ -38,12 +38,11 @@ node genesis.mjs say "こんにちは、じぇねしすです！" --voice orphan
 # 内蔵 0 KB 話者プリセット一覧（orphan / hidamari_quickstart / akina_mc / yorukaze / haku_baritone / suzume_bright / neutral）
 node genesis.mjs voices
 
-# FS01/132 や 8 バイト譜面 AKINA DM02 で描画
-node genesis.mjs say --voice hidamari --renderer fs01 --out out/genesis-hidamari.wav
-node genesis.mjs say --voice akina_mc --renderer dm02 --out out/genesis-dm02.wav
-
-# 手元のローカル WAV から HuBERT/PyWORLD なしで器と規則を抽出
+# 手元のローカル WAV（1 本でも複数本・ディレクトリでも可）から HuBERT/PyWORLD なしで器と規則を抽出
 node genesis.mjs fit /path/to/my-voice.wav --kana "さくらがさく" --name my_voice
+
+# 追加 WAV を食わせて既存の器を測地線上で段階的に洗練
+node genesis.mjs fit /path/to/more-wavs/ --base out/custom.vessel.json --name my_voice
 
 # 録音ゼロの耳モードで 0 規則から法則を自己発見
 node genesis.mjs discover --mode ear --rounds 4 --out out/discovered.lawbook.json
@@ -61,5 +60,5 @@ npm test
 ## クレジット・ライセンス / Credits & License
 
 - エンジン元 / Upstream: [TTS-LABO](https://github.com/poidowl/TTS-LABO)（MIT, poidowl）
-- 録音素材・学習済みニューラルモデルへの依存なし / Zero bundled recordings or neural model weights.
+- 録音素材・WASM バイナリ・学習済みニューラルモデルへの依存なし / Zero bundled recordings, WASM binaries, or neural model weights.
 - MIT License — see [LICENSE](LICENSE).

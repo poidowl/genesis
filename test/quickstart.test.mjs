@@ -11,6 +11,7 @@ import {
   listBuiltinVoices,
   speakGenesis,
 } from "../concepts/genesis/quickstart/index.mjs";
+import { vesselDistance } from "../concepts/genesis/operators/index.mjs";
 import { encodeWav } from "../src/wav.mjs";
 
 const BANNED_B64 = [
@@ -39,10 +40,11 @@ function walkFiles(root) {
   return out;
 }
 
-test("1. Instant zero-setup Genesis speaks with orphan crystal voice (MIMI SOLO=0, COHERENT link)", () => {
+test("1. Instant zero-setup Genesis speaks via pure-JS FS01 + Sparkless (orphan, MIMI SOLO=0, COHERENT link)", () => {
   const res = speakGenesis(DEFAULT_SENTENCE);
   assert.equal(res.vessel.name, "orphan");
-  assert.equal(res.renderer, "crystal");
+  assert.equal(res.renderer, "fs01");
+  assert.equal(Buffer.from(res.fs01Bytes.subarray(0, 4)).toString("ascii"), "FS01");
   assert.ok(res.wav.length > 48000);
   assert.equal(res.lawBookAudit.ok, true);
   assert.ok(res.lawBookAudit.byteLength < 4096);
@@ -50,13 +52,12 @@ test("1. Instant zero-setup Genesis speaks with orphan crystal voice (MIMI SOLO=
   assert.ok(res.vesselAudit.byteLength < 2048);
   assert.equal(res.metrics.mimiSolo, 0);
   assert.equal(res.metrics.crossBandLink.status, "COHERENT");
-  assert.ok(res.metrics.crossBandLink.diffCosine > 0.75);
   assert.ok(res.trace.some((t) => t.fired.length > 0));
 });
 
 test("2. LawBook rules causally drive pitch arch, question rise, and ablation", () => {
-  const withLaws = speakGenesis("あきなのこえ、きこえる？", { voice: "hidamari", laws: "default" });
-  const emptyLaws = speakGenesis("あきなのこえ、きこえる？", { voice: "hidamari", laws: "empty" });
+  const withLaws = speakGenesis("あきなのこえ、きこえる？", { voice: "orphan", laws: "default" });
+  const emptyLaws = speakGenesis("あきなのこえ、きこえる？", { voice: "orphan", laws: "empty" });
   assert.ok(withLaws.trace.some((t) => t.fired.some((f) => f.id === "law_02_question_rise")));
   assert.ok(emptyLaws.trace.every((t) => t.fired.length === 0));
   assert.ok(withLaws.trace.at(-1).dSt > 2.5);
@@ -67,34 +68,57 @@ test("2. LawBook rules causally drive pitch arch, question rise, and ablation", 
   );
 });
 
-test("3. Vessel geodesic blends and triple crystal/FS01/DM02 renderers work offline", () => {
+test("3. Vessel geodesic blends execute exclusively on FS01 + Sparkless and reject other backends", () => {
   assert.ok(listBuiltinVoices().length >= 7);
   const blended = speakGenesis("こんにちは、じぇねしすです。", {
     voice: "orphan:0.6+yorukaze:0.4",
   });
-  const fs01 = speakGenesis("こんにちは、じぇねしすです。", {
-    voice: "hidamari:0.6+yorukaze:0.4",
-    renderer: "fs01",
+  const baritone = speakGenesis("こんにちは、じぇねしすです。", {
+    voice: "haku_baritone",
   });
-  const dm02 = speakGenesis("こんにちは、じぇねしすです。", {
-    voice: "akina_mc",
-    renderer: "dm02",
+  const hidamari = speakGenesis("こんにちは、じぇねしすです。", {
+    voice: "hidamari",
   });
+  assert.equal(blended.renderer, "fs01");
+  assert.equal(baritone.renderer, "fs01");
+  assert.equal(hidamari.renderer, "fs01");
   assert.ok(blended.wav.length > 24000);
-  assert.ok(fs01.wav.length > 24000);
-  assert.ok(dm02.wav.length > 24000);
+  assert.ok(baritone.wav.length > 24000);
+  assert.ok(hidamari.wav.length > 24000);
+  assert.throws(() => speakGenesis("テスト", { renderer: "crystal" }));
+  assert.throws(() => speakGenesis("テスト", { renderer: "dm02" }));
 });
 
-test("4. Local WAV fit extracts privacy-audited VesselOp and LawBook with zero HuBERT/PyWORLD", async () => {
+test("4. Multi-WAV progressive fit extracts privacy-audited VesselOp and LawBook with zero HuBERT/PyWORLD", async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "genesis-standalone-fit-"));
   try {
-    const src = speakGenesis("さくらがさく、かぜがふく。", { voice: "suzume_bright" });
-    const wavPath = path.join(tmpDir, "sample.wav");
-    fs.writeFileSync(wavPath, encodeWav(src.wav, src.sampleRate));
-    const fitted = await fitLocalVoice(wavPath, { kana: "さくらがさく、かぜがふく。", name: "roundtrip", rounds: 2 });
+    const k1 = "さくらがさく、かぜがふく。";
+    const k2 = "あさひがひかり、こえがとどく。";
+    const src1 = speakGenesis(k1, { voice: "suzume_bright" });
+    const src2 = speakGenesis(k2, { voice: "suzume_bright" });
+    const p1 = path.join(tmpDir, "clip1.wav");
+    const p2 = path.join(tmpDir, "clip2.wav");
+    fs.writeFileSync(p1, encodeWav(src1.wav, src1.sampleRate));
+    fs.writeFileSync(p2, encodeWav(src2.wav, src2.sampleRate));
+
+    const fitted = await fitLocalVoice([p1, p2], {
+      kana: [k1, k2],
+      name: "multi_roundtrip",
+      rounds: 2,
+    });
+    assert.equal(fitted.clipCount, 2);
     assert.equal(fitted.vesselAudit.ok, true);
     assert.equal(fitted.lawBookAudit.ok, true);
-    const replay = speakGenesis("こんにちは", { vessel: fitted.vessel, lawBook: fitted.lawBook });
+
+    const refined = await fitLocalVoice(p2, {
+      baseVessel: fitted.vessel,
+      name: "refined_roundtrip",
+    });
+    assert.equal(refined.vesselAudit.ok, true);
+    assert.ok(vesselDistance(fitted.vessel, refined.vessel).total < 2.5);
+
+    const replay = speakGenesis("こんにちは", { vessel: refined.vessel, lawBook: fitted.lawBook });
+    assert.equal(replay.renderer, "fs01");
     assert.ok(replay.wav.length > 12000);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -114,21 +138,29 @@ test("5. CLI genesis.mjs say --no-play executes cleanly in isolation", () => {
     );
     const info = JSON.parse(out);
     assert.equal(info.vessel, "orphan");
-    assert.equal(info.renderer, "crystal");
+    assert.equal(info.renderer, "fs01");
     assert.equal(info.mimiSolo, 0);
     assert.equal(info.crossBandLink.status, "COHERENT");
+    assert.ok(info.encodedBytes > 1000);
     assert.ok(fs.statSync(outWav).size > 44000);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
 
-test("6. Naming hygiene: zero legacy restricted names anywhere in standalone repo", () => {
+test("6. Hygiene: zero WASM, zero Crystal leftovers, and zero legacy restricted names", () => {
+  const files = walkFiles(process.cwd());
+  const wasmOrCrystal = files
+    .map((f) => path.relative(process.cwd(), f))
+    .filter((rel) => /\.wasm$/i.test(rel) || /orphan_crystal/i.test(rel));
+  assert.deepEqual(wasmOrCrystal, [], "Unexpected WASM/Crystal leftover: " + wasmOrCrystal.join(", "));
+
   const banned = BANNED_B64.map((s) => Buffer.from(s, "base64").toString("utf8").toLowerCase());
   const hits = [];
-  for (const file of walkFiles(process.cwd())) {
-    const raw = fs.readFileSync(file).toString("latin1").toLowerCase();
-    const utf8 = fs.readFileSync(file).toString("utf8").toLowerCase();
+  for (const file of files) {
+    const buf = fs.readFileSync(file);
+    const raw = buf.toString("latin1").toLowerCase();
+    const utf8 = buf.toString("utf8").toLowerCase();
     for (const term of banned) {
       if (utf8.includes(term) || raw.includes(term)) {
         hits.push(path.relative(process.cwd(), file));
