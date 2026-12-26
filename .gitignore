@@ -1,6 +1,9 @@
-.venv/
 out/
+.venv/
 __pycache__/
+*.pyc
 *.wav
+*.koe
+*.koep
+*.dm02
 *.zip
-.DS_Store

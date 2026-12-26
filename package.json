@@ -1,0 +1,21 @@
+{
+  "name": "genesis-voice",
+  "version": "2.0.0-operators",
+  "description": "Instant-speak Genesis: zero recordings, zero HuBERT/PyWORLD, pure symbolic Vocal Operator Algebra + VesselOp + LawBook (MIT)",
+  "type": "module",
+  "main": "./concepts/genesis/quickstart/index.mjs",
+  "bin": {
+    "genesis": "./genesis.mjs"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "say": "node genesis.mjs say",
+    "voices": "node genesis.mjs voices",
+    "discover": "node genesis.mjs discover --mode ear --rounds 4 --out out/discovered.lawbook.json",
+    "test": "node --test test/quickstart.test.mjs"
+  },
+  "license": "MIT",
+  "author": "poidowl"
+}
