@@ -6,24 +6,41 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 
 import {
+  BUILT_IN_FLOWS,
+  BUILT_IN_VESSELS,
   DEFAULT_GVOX_PATH,
   DEFAULT_SENTENCE,
+  GBC_GUARD,
+  GBC_OP,
+  VesselFlowOp,
+  VesselTangent,
   alignTranscriptHsmm,
+  auditOperatorAlgebra,
+  auditVesselFlowPrivacy,
   breedGvox,
+  canonicalizeLawExpr,
+  checkDimensionalConsistency,
   createDiscoveryDomain,
+  createGbcDualVmState,
+  createGbcProgram,
   decodeGvox,
   defaultEpisodesForDomain,
   discoverBytecodeLaws,
   discoverQuickstartLaws,
   encodeGvox,
+  execGbcStepDual,
   executeLawBookProgram,
   fitLocalVoice,
+  inventMacroOperators,
   listBuiltinVoices,
   listDiscoveryDomains,
   loadDefaultVessel,
   loadDefaultVoiceLaws,
   observePcm10ms,
+  packInsn,
+  proveOperatorAxioms,
   resolveQuickstartVessel,
+  resolveVesselFlow,
   speakGenesis,
   transportVoiceLawsByVessel,
 } from "../concepts/genesis/quickstart/index.mjs";
@@ -416,4 +433,65 @@ test("10. Two-tier GVOX single-QR voice genome (<= 2953 B) & GBC register byteco
   assert.equal(auditLawBook(gbc.lawBook.toJSON()).ok, true);
   assert.ok(gbc.lawBook.rules.length >= 1);
   assert.ok(gbc.final.holdoutLoss < gbc.baseline.holdoutLoss * 0.72);
+});
+
+test("11. 2.8.0-operators: Lie algebra g_vessel, VesselFlowOp, Algebra Forge, and GBC v2 dual autodiff", () => {
+  for (const v of [loadDefaultVessel(), ...Object.values(BUILT_IN_VESSELS)]) {
+    const roundtrip = VesselTangent.log(v).exp(v.name);
+    assert.ok(vesselDistance(v, roundtrip).total < 1e-10);
+  }
+  const X = new VesselTangent({ uLambda: 0.08, uAlpha: 0.14, uCavityCos: [0.22, -0.15, 0.1, -0.05], uPitchRange: 0.12 });
+  const Y = new VesselTangent({ uLambda: -0.06, uAlpha: 0.09, uCavitySin: [0.09, -0.14, 0.08, -0.03], uBow: 0.35 });
+  const Z = new VesselTangent({ uLambda: 0.05, uAlpha: -0.11, uCavityCos: [0.14, 0.09, -0.12, 0.02], uEnding: 0.28 });
+  const jacobi = VesselTangent.bracket(X, VesselTangent.bracket(Y, Z))
+    .add(VesselTangent.bracket(Y, VesselTangent.bracket(Z, X)))
+    .add(VesselTangent.bracket(Z, VesselTangent.bracket(X, Y)));
+  assert.ok(jacobi.norm() < 1e-13);
+
+  const f = BUILT_IN_FLOWS.whisper_attack;
+  assert.equal(auditVesselFlowPrivacy(f.toJSON()).ok, true);
+  assert.ok(vesselDistance(f.then(f.inverse()).at(0.5), VesselOp.neutral()).total < 1e-11);
+  const flowSpoken = speakGenesis(DEFAULT_SENTENCE, { flow: resolveVesselFlow("whisper_attack:0.6+warm_sigh:0.4") });
+  assert.equal(flowSpoken.flowAudit.ok, true);
+  assert.equal(flowSpoken.metrics.mimiSolo, 0);
+  assert.equal(flowSpoken.metrics.crossBandLink.status, "COHERENT");
+
+  const dyn = createDiscoveryDomain("coupled_oscillator");
+  assert.equal(checkDimensionalConsistency("err + vel", dyn).ok, false);
+  assert.equal(checkDimensionalConsistency("-2.1 * vel - 1.4 * err", dyn).ok, true);
+  assert.equal(canonicalizeLawExpr("0 + 1 * x + (y - y) + 1.5 * x").expr, "2.5 * x");
+
+  const inv = inventMacroOperators(dyn, [
+    { expr: "2.0 * (vel / (1 + abs(vel)))" },
+    { expr: "3.5 * (err / (1 + abs(err)))" },
+  ], { minOccurrences: 2 });
+  assert.equal(auditOperatorAlgebra(inv).ok, true);
+  assert.ok(inv.operators.length >= 1);
+
+  const ax = proveOperatorAxioms({ id: "smooth_sat", fn: (x) => x / (1 + Math.abs(x)), domainMin: -3, domainMax: 3 });
+  assert.equal(ax.totality, true);
+  assert.equal(ax.parity, "odd");
+  assert.equal(ax.dissipativity, "passive");
+
+  const prog = createGbcProgram({
+    id: "gbc_v2_dual_check",
+    generator: "thrust",
+    insns: [
+      packInsn(GBC_OP.SMOOTH_SAT, 25, 0, 0),
+      packInsn(GBC_OP.MUL, 26, 16, 25),
+      packInsn(GBC_OP.ADD, 27, 26, 17),
+      packInsn(GBC_OP.EMA_PREV, 28, 27, 0),
+    ],
+    consts: [512, 128],
+    outReg: 28,
+    featureNames: ["err", "vel"],
+    guardMode: GBC_GUARD.ABS_GT,
+    guardFeat: 0,
+    guardThreshQ: 32,
+  });
+  const dvm = createGbcDualVmState();
+  const s1 = execGbcStepDual(prog, [1.0, 0], dvm, 0);
+  const s2 = execGbcStepDual(prog, [3.0, 0], dvm, 0);
+  assert.ok(Math.abs(s1.val - 0.75) < 1e-9 && Math.abs(s1.dval - 0.25) < 1e-9);
+  assert.ok(Math.abs(s2.val - 1.375) < 1e-9 && Math.abs(s2.dval - 0.5) < 1e-9);
 });
