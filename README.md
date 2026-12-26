@@ -2,10 +2,10 @@
 
 **kawaii・読める・録音ゼロ・そのまま鳴るオープンソース**
 
-ダウンロードして **1 コマンド打つだけ**で、その場で自然な声が鳴ります。
+ダウンロードして **1 コマンド打つだけ**で、その場で澄んだ第一声（`orphan`、48 kHz）が鳴ります。
 **HuBERT も、PyWORLD も、C++ コンパイラも、外部音声ダウンロードも、`.venv` も不要です。**
 
-Run **one command** after cloning and Genesis speaks immediately — **no HuBERT, no PyWORLD, no C++ compiler, no third-party voice downloads, and no `.venv`.**
+Run **one command** after cloning and Genesis speaks immediately with its default crisp crystal voice (**`orphan`**, 48 kHz) — **no HuBERT, no PyWORLD, no C++ compiler, no third-party voice downloads, and no `.venv`.**
 
 ```sh
 node genesis.mjs say
@@ -21,8 +21,9 @@ python3 quickstart.py say
 
 | 層 / Layer | 配布物 / Shipped File | サイズ / Size | 中身 / Contents |
 | --- | --- | --- | --- |
+| **既定第一声 / Default Voice** | `presets/orphan.vessel.json` + `orphan_crystal.mjs` | ~600 B + 15 KB | `orphan`（48 kHz クリスタル描画・`MIMI SOLO = 0`・`Link = 0.824`・録音 0 B） |
 | **体（変換）/ Algebra** | `concepts/genesis/operators/` | Pure JS | 真空 `Ω₀` → 7 ノット VOT・調音結合・`FS01/132` / `AKINA DM02` |
-| **器（個性）/ Vessel** | `presets/hidamari.vessel.json` | ~600 B | 30 自由度＋1 ゲージの幾何リー群（録音 0 B） |
+| **器（個性）/ Vessel** | `presets/hidamari.vessel.json` ほか内蔵 7 器 | ~600 B | 30 自由度＋1 ゲージの幾何リー群（録音 0 B） |
 | **知（規則）/ LawBook** | `presets/default.lawbook.json` | ~2 KB | 零 `eval` 記号 AST の韻律・呼吸・調音ルール（参照表 0 B） |
 | **耳（反証）/ Ear** | `src/mimi_audit.mjs`, `src/cross_band_link.mjs` | Pure JS | ニューラル推論ゼロの破綻・チート監査 |
 
@@ -32,13 +33,14 @@ python3 quickstart.py say
 
 ```sh
 # 好きな言葉をかなで発声・声の測地線ブレンド・因果発火トレース表示
-node genesis.mjs say "こんにちは、じぇねしすです！" --voice hidamari:0.65+suzume_bright:0.35 --trace
+node genesis.mjs say "こんにちは、じぇねしすです！" --voice orphan:0.65+yorukaze:0.35 --trace
 
-# 内蔵 0 KB 話者プリセット一覧
+# 内蔵 0 KB 話者プリセット一覧（orphan / hidamari_quickstart / akina_mc / yorukaze / haku_baritone / suzume_bright / neutral）
 node genesis.mjs voices
 
-# 8 バイト譜面 AKINA DM02 で描画
-node genesis.mjs say --renderer dm02 --out out/genesis-dm02.wav
+# FS01/132 や 8 バイト譜面 AKINA DM02 で描画
+node genesis.mjs say --voice hidamari --renderer fs01 --out out/genesis-hidamari.wav
+node genesis.mjs say --voice akina_mc --renderer dm02 --out out/genesis-dm02.wav
 
 # 手元のローカル WAV から HuBERT/PyWORLD なしで器と規則を抽出
 node genesis.mjs fit /path/to/my-voice.wav --kana "さくらがさく" --name my_voice
@@ -47,8 +49,8 @@ node genesis.mjs fit /path/to/my-voice.wav --kana "さくらがさく" --name my
 node genesis.mjs discover --mode ear --rounds 4 --out out/discovered.lawbook.json
 
 # 配布ファイルのプライバシー／反オウム監査
+node genesis.mjs inspect presets/orphan.vessel.json
 node genesis.mjs inspect presets/default.lawbook.json
-node genesis.mjs inspect presets/hidamari.vessel.json
 
 # テスト実行
 npm test
