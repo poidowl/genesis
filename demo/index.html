@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-IMINuAJQ8uyAvUpv/97A1GjhB6OKRvl+87J81GVOH1I=' 'sha256-8P4j/JtQFsnnQ1CCRHo1UOjJFjXeTvK6OBNE+kuzr6U=' 'sha256-qCFhRrGvMQxN/G21SVY4STR/smsoiVSqyoajsk1SjWk=' 'sha256-yyYzOe/Ym/3rWLUrWx7eeGCdE5+VZL2JRtUy6GxW+oM=' 'sha256-o/m90M7ipSu1b81JBaYqxc18JcCcWNlM9e6/d+OqCfI='; style-src 'sha256-FE5qZZlLlBHu63J6gjWOvGIoPcQo4pEJj78JOW0oPc8='; img-src data:; worker-src blob:; media-src blob:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-IMINuAJQ8uyAvUpv/97A1GjhB6OKRvl+87J81GVOH1I=' 'sha256-8P4j/JtQFsnnQ1CCRHo1UOjJFjXeTvK6OBNE+kuzr6U=' 'sha256-qCFhRrGvMQxN/G21SVY4STR/smsoiVSqyoajsk1SjWk=' 'sha256-9QnwGpSONDtLyEqFwSY9fG0TU7PMM863x3D0IvWyr1M=' 'sha256-o/m90M7ipSu1b81JBaYqxc18JcCcWNlM9e6/d+OqCfI='; style-src 'sha256-FE5qZZlLlBHu63J6gjWOvGIoPcQo4pEJj78JOW0oPc8='; img-src data:; worker-src blob:; media-src blob:; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light">
 <title>Genesis Demo · Kawaii voice studio</title>
@@ -15266,7 +15266,7 @@ function split(text, stationTargets) {
 
 // Readers supply ordered phone requests and boundaries. Only this planner
 // assigns their clocks, neighbours, acoustic targets and phrase contours.
-function plan(parts, { U, A, P }, options, speed, direction, fixed) {
+function plan(parts, { U, A, P }, options, speed, direction, fixed, questions) {
   if (!(speed >= 0.5 && speed <= 2) || !["auto", "level", "pooled", "rise", "fall"].includes(direction))
     throw Error("速度か抑揚指定が範囲外です");
   if (!/^(U?A?P?)$/.test(options)) throw Error("操作は U A P の順で指定してください");
@@ -15331,6 +15331,16 @@ function plan(parts, { U, A, P }, options, speed, direction, fixed) {
         fixed || Math.max(2, even(hops / speed)),
       );
     });
+    // A question is a score instruction, not another timed phone.
+    if (bound === "?" && direction === "auto" && options.includes("P")) {
+      for (let j = timeline.length - 1; j >= 0 && timeline[j].group === group; j--) {
+        const e = timeline[j];
+        if (vowel(e.requested) && vowel(e.symbol)) {
+          questions.push(e);
+          break;
+        }
+      }
+    }
     if (group < parts.length - 1) {
       let end = "。.!?".includes(bound);
       const gap = options.includes("U") ? U[end ? "long" : "short"] : end ? 55 : 20;
@@ -15432,7 +15442,8 @@ function generate(
   const parts=reading;
   if(!Array.isArray(parts)||!parts.length||parts.some(g=>!g.run.length))
     throw Error("Empty phone run");
-  const events = plan(parts, model, options, speed, direction, fixed);
+  const questions = [];
+  const events = plan(parts, model, options, speed, direction, fixed, questions);
   const frames = [];
   for (let start = 0; start < events.length; ) {
     const e0 = events[start];
@@ -15467,7 +15478,25 @@ function generate(
     start = end;
   }
   if (model.moraNotes) applyPitch(events, frames);
+  questionTail(questions, frames);
   return { events, frames };
+}
+
+// Apply after learned mora pitch. Keep an existing rise, otherwise ease
+// towards a relative target over at most the last 120 ms of the vowel.
+function questionTail(questions, frames) {
+  for (const e of questions) {
+    const end = e.hi - 1, start = Math.max(e.lo, end - 11);
+    if (start >= end) continue;
+    const base = frames[start].hz;
+    const rise = Math.min(4, (end - start) * 0.5);
+    if (frames[end].hz >= base * 2 ** (0.75 * rise / 12)) continue;
+    for (let i = start + 1; i <= end; i++) {
+      const t = (i - start) / (end - start);
+      const ease = t * t * (3 - 2 * t);
+      frames[i].hz = base * 2 ** (rise * ease / 12);
+    }
+  }
 }
 
 // Each vowel predicts three positions. Never join a pitch contour across
