@@ -21,7 +21,18 @@
   let current=null, baseline=null, audioCtx=null, playing=null, downloadUrl=null, sample=null;
   const pending=new Map();
 
+  function syncPlay(){
+    const ja=$("all-rules").lang==="ja";
+    $("book-speak").textContent=playing ? (ja?"■ 停止":"■ Stop") : (ja?"▶ 再生":"▶ Speak");
+  }
+  $("book-speak").addEventListener("click",()=>$(playing?"stop":"speak").click());
+  $("book-language").addEventListener("click",syncPlay);
+
   function status(id,message,error=false){
+    if(id==="status"){
+      $("book-error").hidden=!error;
+      $("book-error").textContent=error ? message : "";
+    }
     $(id).textContent=message;
     $(id).classList.toggle("error",error);
   }
@@ -45,7 +56,7 @@
   }
   function setBusy(value){
     busy=value;
-    for(const id of ["speak","compare","sample","fit","download-rules","speak-custom","download-voice"])
+    for(const id of ["speak","book-speak","compare","sample","fit","download-rules","speak-custom","download-voice"])
       $(id).disabled=!ready||busy;
     for(const el of document.querySelectorAll("#text,#voice,#expr,#rise,#reset,#wav-file,#fit-kana,#fitted-laws,[data-expr],#examples button"))
       el.disabled=!ready||busy;
@@ -69,7 +80,7 @@
       try{playing.onended=null;playing.stop();playing.disconnect();}catch(_){}
       playing=null;
     }
-    $("stop").disabled=true;
+    $("stop").disabled=true;syncPlay();
   }
   function play(samples,sampleRate=48000){
     stop();
@@ -79,10 +90,10 @@
     const source=ctx.createBufferSource();
     source.buffer=buffer;
     source.connect(ctx.destination);
-    playing=source;
+    playing=source;syncPlay();
     $("stop").disabled=false;
     source.onended=()=>{
-      if(playing===source){playing=null;$("stop").disabled=true;}
+      if(playing===source){playing=null;$("stop").disabled=true;syncPlay();}
       source.disconnect();
     };
     source.start();
@@ -117,7 +128,7 @@
     $("reading").append("Reading: ");
     const reading=document.createElement("span");reading.lang="ja";reading.textContent=result.reading;
     $("reading").append(reading);
-    renderRules(result.lawbook);
+    renderRules(result.lawbook,result.ruleMatches);
     draw();
     play(result.samples,result.sampleRate);
     let msg="Generated with "+voiceName(result.voice)+" in "+Math.round(result.elapsed)+" ms.";
@@ -184,16 +195,13 @@
     r.expr=$("expr").value.trim();
     return book;
   }
-  function renderRules(book=localRules()){
-    const body=$("rules-body");body.replaceChildren();
-    for(const r of book.rules){
-      const tr=document.createElement("tr");
-      for(const value of [r.id+" ("+r.generator+")",r.when,r.expr]){
-        const td=document.createElement("td");td.textContent=value;tr.appendChild(td);
-      }
-      body.appendChild(tr);
-    }
-    $("rule-source").textContent=$("voice").value==="custom"&&$("fitted-laws").checked?"custom.lawbook.json":"default.lawbook.json";
+  function renderRules(book=localRules(), matches=null){
+    const custom=$("voice").value==="custom" && fitted;
+    const useFit=custom && ($("fitted-laws").checked || fitted.lawSource==="default_preset");
+    const source=useFit ? fitted.lawSource : "default";
+    $("rule-source").textContent=useFit && source!=="default_preset" ? "custom.lawbook.json" : "default.lawbook.json";
+    ruleView.render(book,source,matches);
+    syncPlay();
   }
   function changed(){
     if(!ready)return;
@@ -321,7 +329,13 @@
     $("fitted-laws").checked=false;
     $("fit-result").hidden=false;
     renderRules();
-    status("fit-status","Voice created from "+result.duration.toFixed(2)+" s of audio. Aligned "+result.alignment.alignedPhones+" sounds and discovered "+result.lawbook.rules.length+" rules. Your fitted voice is now selected.");
+    const fallback=result.lawSource==="default_preset";
+    $("fit-note").hidden=fallback;
+    $("fitted-laws").hidden=fallback;
+    $("fitted-label").hidden=fallback;
+    const found=fallback ? "No new rules found. Using the default rulebook." :
+      "Discovered "+result.lawbook.rules.length+" rules. Select the checkbox below to use them.";
+    status("fit-status","Voice created from "+result.duration.toFixed(2)+" s of audio. Aligned "+result.alignment.alignedPhones+" sounds. "+found);
     if(current)status("status","Fitted voice selected. Press Speak to generate new audio.");
   }));
   startAudioAction("speak-custom",()=>run("fit-status",async()=>{
@@ -338,7 +352,7 @@
   window.genesisDemo={get current(){return current;},get baseline(){return baseline;}};
 
   try{
-    worker=new Worker("./worker.js");
+    worker=new Worker("./worker.js?v=rulebook1");
     worker.onmessage=({data})=>{
       const p=pending.get(data.id);if(!p)return;
       pending.delete(data.id);

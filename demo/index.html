@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-IMINuAJQ8uyAvUpv/97A1GjhB6OKRvl+87J81GVOH1I=' 'sha256-zpysYqwqpHAoRlR1T2af0hNa5tE7ymPS0kTPK8IcXWI=' 'sha256-CBZm3HtZD7VJEizrOhzrtHQ/QgjUccTegtZd+wvuDTA='; style-src 'sha256-OmpZJcmkIxUjf8/zfCwsUzYvAC1i5ct6AQ/eNEjSMl0='; img-src data:; worker-src blob:; media-src blob:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-IMINuAJQ8uyAvUpv/97A1GjhB6OKRvl+87J81GVOH1I=' 'sha256-zpysYqwqpHAoRlR1T2af0hNa5tE7ymPS0kTPK8IcXWI=' 'sha256-WDLV6tSfEPNHxRnPRCJ57G9xOq5v3NdCCr37CCGxcys='; style-src 'sha256-OmpZJcmkIxUjf8/zfCwsUzYvAC1i5ct6AQ/eNEjSMl0='; img-src data:; worker-src blob:; media-src blob:; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light">
 <title>Genesis · Kawaii voice studio</title>
@@ -241,7 +241,7 @@ window.addEventListener("hashchange", openJapaneseSection);
   </nav>
 </header>
 <main>
-  <p class="lead"><strong>Press Play.</strong> Genesis builds speech from rules. Follow each sound in the <a href="#trace">phoneme trace</a> as it plays.</p>
+  <p class="lead"><strong>Press Play.</strong> Genesis builds speech from rules. Follow each sound in the <a href="#trace">phoneme trace</a> as it plays. <a href="./japanese.html#all-rules">Explore Japanese voice rules →</a></p>
   <noscript>Turn on JavaScript to synthesize speech in your browser.</noscript>
   <section class="sheet player" aria-label="Speech synthesizer">
     <div class="art" aria-hidden="true">
@@ -14928,15 +14928,15 @@ SAY ca Hola, món!`};
     slider.value = slider.defaultValue;
     for (const word of Object.keys(overrides)) delete overrides[word];
     tune();
-    if (location.protocol === "file:") {
+    select("en");
+  };
+  if (location.protocol === "file:") {
     const site = "https://poidowl.github.io/genesis/demo/";
-    for (const link of document.querySelectorAll('a[href="./japanese.html"],a[href="./LICENSE"]')) {
+    for (const link of document.querySelectorAll('a[href^="./japanese.html"],a[href="./LICENSE"]')) {
       link.href = new URL(link.getAttribute("href"), site).href;
     }
     document.querySelector('a[download="Genesis-Kawaii.html"]').remove();
   }
-  select("en");
-  };
   save.onclick = () => {
     const a = document.createElement("a");
     a.href = result.url;

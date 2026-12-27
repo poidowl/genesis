@@ -7,8 +7,9 @@
   <meta name="description" content="Genesis is an open-source Japanese speech synthesizer with readable, editable rules. Try it entirely in your browser.">
   <title>Genesis — Japanese speech from rules you can read</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231e3d32'/%3E%3Cpath d='M7 13v6m5-11v16m5-20v24m5-19v14m5-10v6' stroke='%23f5f0e5' stroke-width='2.5' stroke-linecap='round'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="./style.css">
-  <script src="./app.js" defer></script>
+  <link rel="stylesheet" href="./style.css?v=rulebook1">
+  <script src="./rule-view.js" defer></script>
+  <script src="./app.js?v=rulebook1" defer></script>
 </head>
 <body>
   <div class="wrap">
@@ -16,7 +17,7 @@
       <a class="brand" href="./" aria-label="Genesis Kawaii voice studio"><span class="logo" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>Genesis</a>
       <nav aria-label="Page links">
         <a href="./">Kawaii studio</a>
-        <a href="#rules">Edit a rule</a>
+        <a href="#all-rules">Rulebook</a>
         <a href="#custom">Create voice</a>
         <a class="source" href="https://github.com/poidowl/genesis">GitHub <span aria-hidden="true">↗</span></a>
       </nav>
@@ -83,16 +84,34 @@
             <button type="button" id="compare" disabled>Play default rule</button>
             <button type="button" id="reset">Reset rule</button>
           </div>
-          <details id="all-rules">
-            <summary>See all active rules</summary>
-            <div class="table-scroll"><table>
-              <thead><tr><th scope="col">Rule</th><th scope="col">When</th><th scope="col">Expression</th></tr></thead>
-              <tbody id="rules-body"></tbody>
-            </table></div>
-            <button type="button" id="download-rules" disabled>Download rules JSON</button>
-          </details>
+          <a class="book-link" href="#all-rules">Explore all rules ↓</a>
         </section>
       </div>
+
+      <section class="card" id="all-rules" aria-labelledby="book-heading">
+        <div class="book-head">
+          <div>
+            <div class="book-heading"><h2 id="book-heading">Voice rules</h2><span id="book-count"></span></div>
+            <p id="book-source"></p>
+          </div>
+          <div class="book-tools">
+            <button id="book-language" type="button" lang="ja">日本語</button>
+            <button type="button" id="download-rules" disabled>Download rules JSON</button>
+          </div>
+        </div>
+        <div class="book-play">
+          <button type="button" id="book-speak" disabled>▶ Speak</button>
+          <bdi lang="ja" id="book-line"></bdi>
+          <a href="#text" id="edit-line" lang="ja">Edit</a>
+        </div>
+        <p id="book-error" class="status error" lang="en" hidden></p>
+        <p id="book-help">Hover, focus or tap a rule to inspect it.</p>
+        <div id="rule-browser">
+          <div id="rules-body" role="group" aria-labelledby="book-heading"></div>
+          <section id="rule-inspector" tabindex="-1" aria-labelledby="rule-title"></section>
+        </div>
+        <details id="book-data"><summary>Rulebook metadata</summary><pre></pre></details>
+      </section>
 
       <section class="card output-card" aria-labelledby="output-heading">
         <div class="output-head">
@@ -133,11 +152,12 @@
           </div>
           <p id="fit-status" class="status" role="status" aria-live="polite"></p>
           <div id="fit-result" hidden>
-            <label class="check"><input type="checkbox" id="fitted-laws"> Use the rules discovered from this audio</label>
-            <p class="help">By default, your fitted voice uses the standard rules, which usually preserve its pitch more closely. Check this option to hear the experimental rules discovered from your clip.</p>
+            <label class="check"><input type="checkbox" id="fitted-laws"> <span id="fitted-label">Use the rules discovered from this audio</span></label>
+            <p class="help" id="fit-note">By default, your fitted voice uses the standard rules, which usually preserve its pitch more closely. Check this option to hear the experimental rules discovered from your clip.</p>
             <div class="fit-actions">
               <button type="button" id="speak-custom" class="primary">Speak with my voice</button>
               <button type="button" id="download-voice">Download voice JSON</button>
+              <a class="button" href="#all-rules">View selected rules ↑</a>
             </div>
           </div>
         </div>
