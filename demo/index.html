@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-IMINuAJQ8uyAvUpv/97A1GjhB6OKRvl+87J81GVOH1I=' 'sha256-zpysYqwqpHAoRlR1T2af0hNa5tE7ymPS0kTPK8IcXWI=' 'sha256-WDLV6tSfEPNHxRnPRCJ57G9xOq5v3NdCCr37CCGxcys='; style-src 'sha256-OmpZJcmkIxUjf8/zfCwsUzYvAC1i5ct6AQ/eNEjSMl0='; img-src data:; worker-src blob:; media-src blob:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-IMINuAJQ8uyAvUpv/97A1GjhB6OKRvl+87J81GVOH1I=' 'sha256-VwtNssRDwII9/e+ZCrflz34eGw5tLTWcMjkzmAj3HuQ=' 'sha256-vLdQXT/A6C/B918UiP/5/CHMfo0m/1aM6WupZedsTn8='; style-src 'sha256-i20GGFxpV+tmYMhVs91dOYZtjUjqU+Q3WCNaU8zeKMg='; img-src data:; worker-src blob:; media-src blob:; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light">
 <title>Genesis · Kawaii voice studio</title>
@@ -223,6 +223,186 @@ window.addEventListener("hashchange", openJapaneseSection);
     #studio input[type=number] {width:40%; margin:0}
     #studio .blend button {width:100%}
   }
+  /* A single transport and two sides of the same cassette. */
+  .controls {padding:5px 15px 5px 24px}
+  .deck-bar {margin-bottom:12px}
+  .sides {display:flex;gap:5px;padding:4px;background:#f2eff9;border-radius:14px}
+  .sides button {border:0;padding:5px 13px 5px 7px;background:transparent;color:#665480;border-radius:11px}
+  .sides b {background:#e5ddf6;display:grid;place-items:center;border-radius:6px;width:23px;height:23px;font:800 14px ui-monospace,monospace}
+  .sides [aria-pressed=true] {background:white;color:#5330a4;box-shadow:0 2px 6px #2c146020}
+  #sideA[aria-pressed=true] b {background:var(--accent);color:white}
+  #sideB b {background:#ffd6e7;color:#992051}
+  #sideB[aria-pressed=true] {color:#992051}
+  #sideB[aria-pressed=true] b {background:#c73572;color:white}
+  #turn {perspective:1100px}
+  .langs {padding:0;gap:8px;background:none}
+  .langs button {padding:3px 9px}
+  .langs button[aria-pressed=true] {background:var(--soft);box-shadow:none}
+  textarea {min-height:74px;margin:9px 0 11px;padding:8px 13px}
+  #voices {margin-bottom:9px}
+  .tuning {margin-bottom:13px}
+  .playback {margin-top:11px}
+  .flipped .art {background:linear-gradient(#fff4 1px,transparent 1px) center/26px 26px,linear-gradient(90deg,#fff4 1px,transparent 1px) center/26px 26px,linear-gradient(140deg,#d3fbec,#d4e6ff 57%,#eadaff)}
+  #ribbon {position:absolute;bottom:8px;max-width:95%;font-size:12px;line-height:1.3;text-align:center;color:#523294;font-weight:700;padding:4px 10px;background:#fffffff2;border-radius:20px;z-index:1}
+  #back {padding:0 0 10px}
+  .mix-intro {font-size:14px;margin-bottom:8px}
+  #clearMix {color:#71399a;font-size:13px;padding:3px 10px}
+  #tapes {display:grid;grid-template-columns:repeat(2,1fr);gap:9px}
+  .tape {display:flex;align-items:center;gap:3px;background:var(--paper);border:1px solid transparent;border-radius:13px;min-width:0;padding:0 7px 0 0}
+  .tone0 {--paper:#ede6ff;--tape:#6944c3}
+  .tone1 {--paper:#ffe1ef;--tape:#bb2e6a}
+  .tone2 {--paper:#d8f6f3;--tape:#097367}
+  .tone3 {--paper:#ffedcf;--tape:#a45012}
+  .tape:has(:checked) {border-color:var(--tape);box-shadow:inset 0 0 0 1px var(--tape)}
+  .tape label {display:flex;align-items:center;gap:9px;flex:1;padding:12px 0 12px 10px;cursor:pointer;color:var(--tape)}
+  .tape input {margin:0;width:17px;height:17px;accent-color:var(--tape);cursor:pointer}
+  .reels {display:block;width:44px;height:28px;padding:4px 5px;border-radius:5px;background:linear-gradient(to bottom,var(--tape) 18%,#ffffffa6 18% 78%,var(--tape) 78%);border:2px solid var(--tape);position:relative}
+  .reels::before {content:"";display:block;border-radius:10px;background:var(--tape);height:10px;margin-top:2px}
+  .reels::after {content:"";position:absolute;top:8px;left:7px;width:6px;height:6px;border-radius:50%;background:#fff;box-shadow:19px 0 0 white}
+  .tape button {background:#fffc;color:var(--tape);border:0;padding:0;width:31px;height:31px;border-radius:50%;font-size:14px}
+  .tape button:last-child {font-size:19px}
+  .tape button.audition,#before.audition {background:var(--ink);color:white}
+  #compare {display:flex;align-items:center;gap:10px;margin:11px 0 4px}
+  #before,#halt {font-size:13px;padding:6px 10px;color:var(--accent);white-space:nowrap}
+  #mixInfo {font-size:13px;font-weight:550}
+  #board {margin:19px 0 0;padding:16px 23px 13px}
+  #board-title {display:flex;align-items:center;gap:9px}
+  #board-title svg {color:var(--accent)}
+  #lamps {display:flex;gap:15px;color:var(--sub);font-size:12px;font-weight:600}
+  #lamps span {display:flex;gap:5px;align-items:center}
+  #lamps span:before {content:"";display:inline-block;width:11px;height:3px;background:var(--accent);border-radius:3px}
+  #lamps span:nth-child(2):before {height:10px;background:#cf3775}
+  #lamps span:nth-child(3):before {height:8px;width:8px;border-radius:50%;background:#fcac18;border:1px solid #a35c00}
+  #banks {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;margin:9px 0 12px}
+  .bankName {display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;margin-bottom:6px}
+  .bankName small {font-weight:500;font-size:12px;color:var(--sub)}
+  .bank {display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:5px}
+  .tile {min-width:0;padding:0;position:relative;font:700 15px/1 ui-monospace,"SFMono-Regular",Consolas,monospace;height:34px;border-radius:8px;background:var(--surface);color:var(--face);border:1px solid #0000;box-shadow:0 2px 0 #47355b16}
+  .family0 {--surface:#ffebef;--face:#9f335d}
+  .family1 {--surface:#eee9fd;--face:#663dae}
+  .family2 {--surface:#e2f0ff;--face:#1c5a8d}
+  .family3 {--surface:#dcf5ee;--face:#21685f}
+  .family4 {--surface:#fff0da;--face:#8d5213}
+  #english .tile:nth-child(16),#english .tile:nth-child(24),#english .tile:nth-child(33),#gestures .tile:nth-child(8) {grid-column-start:1}
+  .tile.used:after {content:"";position:absolute;bottom:2px;width:38%;height:3px;border-radius:3px;background:var(--accent)}
+  .tile.changed:before {content:"";display:block;position:absolute;top:1px;right:1px;width:6px;height:6px;border-radius:50%;background:#ffc741;border:1px solid #a05b00}
+  .tile.audition,.tile:focus-visible {outline:2px solid var(--face);outline-offset:1px}
+  .tile:not(:disabled):hover {background:var(--surface);border-color:var(--face)}
+  #board .tile.on {background:#c8286a;color:white;border-color:#b81e58;box-shadow:0 0 0 3px #ffb0d6,0 0 17px #eb297898;z-index:1}
+  .tile.on.used:after {background:#fff}
+  #meter {background:#f8f5fe;border-radius:12px;padding:7px 10px;display:flex;gap:11px;align-items:center;font-size:13px;min-height:58px;overflow-wrap:anywhere}
+  #meter>div {flex:1;min-width:0}
+  #reading {font-weight:600}
+  #activePhone {display:grid;place-items:center;flex:none;height:38px;width:42px;border-radius:9px;font-size:20px;color:white;background:var(--accent)}
+  #words {color:#675d7a;font-size:12px;display:flex;gap:2px;flex-wrap:wrap}
+  #words span {padding:2px 6px}
+  #words span.now {background:var(--accent);color:white;border-radius:6px}
+  #inspect {pointer-events:none;position:fixed;z-index:10;background:#302742;color:white;font-size:12px;line-height:1.55;border-radius:16px;padding:13px 15px;box-shadow:0 6px 22px #2312353d;width:min(350px,100vw - 12px);overflow-wrap:anywhere}
+  #inspect b {font-size:14px;color:#f5e5ff}
+  #inspect .applied {color:#ffdb85;margin-top:5px}
+  .pairs {display:flex;flex-wrap:wrap;gap:3px;margin-top:6px;border-top:1px solid #ffffff40;padding-top:6px}
+  .pairs span {flex:1;text-align:center;background:#ffffff17;padding:3px 4px;border-radius:6px}
+  .pairs:before {content:"";width:0}
+  .pairs small {display:block;font-size:10px;white-space:nowrap;color:#ecdcff}
+  #board details {margin:7px 4px 0}
+  #board details summary {font-size:12px}
+  #board details p {margin-top:5px}
+  @media (prefers-reduced-motion:no-preference) {
+    #front,#back {animation:turn .36s ease-out}
+    #front {--side:-1}
+    #back {--side:1}
+    .tile.on {animation:pop .14s ease-out}
+    .flipped .art svg {animation:flipBun .44s ease-out}
+    @keyframes turn {from {opacity:.1;transform:rotateY(calc(var(--side)*75deg))} to {opacity:1;transform:rotateY(0)}}
+    @keyframes flipBun {from {transform:scaleX(1)} 50% {transform:scaleX(0)} to {transform:scaleX(1)}}
+    @keyframes pop {from {transform:translateY(0)} 45% {transform:translateY(-3px) scale(1.08)} to {transform:translateY(0)}}
+  }
+  @media (max-width:860px) {
+    .reels {display:none}
+    .tape label {gap:6px}
+    #banks {gap:13px}
+    .bank {gap:4px}
+  }
+  @media (max-width:740px) {
+    .controls {padding:10px 2px 3px}
+    .deck-bar {margin-bottom:9px}
+    #board {padding:13px}
+    #banks {grid-template-columns:1fr;gap:10px}
+    .sides button {padding:4px 9px 4px 5px;font-size:13px}
+    .tile {height:32px;font-size:14px}
+    .art {height:126px}
+    .art svg {width:138px}
+    #ribbon {right:5px;bottom:5px;max-width:30%;font-size:11px}
+    #meter {font-size:12px}
+    #words span {padding:2px 4px}
+    .lead {font-size:13px;margin-bottom:10px}
+    .tape {padding:0 4px 0 0}
+    .tape label {padding-left:6px;gap:6px;font-size:14px}
+    #tapes {gap:6px}
+    .tape button {width:29px;height:29px}
+    .tuning {margin-bottom:8px}
+    #compare {margin:9px 0}
+    #back {padding:0 0 8px}
+  }
+  @media (max-width:389px) {
+    .sides button {padding:4px;font-size:12px}
+    #tapes {gap:4px}
+    .tape label {font-size:12px;gap:4px}
+    .tape button {width:25px;height:28px}
+    #mixInfo,.mix-intro,#back .muted {font-size:12px}
+    .tile {font-size:13px;height:30px}
+    .bank {gap:3px}
+    .tile.changed:before {width:4px;height:4px;top:0;right:0}
+  }
+  .pairs:before {display:none}
+  .pairs span {min-width:0}
+  #inspect {width:min(402px,100vw - 12px)}
+  #inspect>div:not(.pairs) {color:#eed3ff;margin-top:6px;font-weight:600}
+  #inspect .pairs {font-size:11px;flex-wrap:nowrap;margin-top:2px;border:0;padding-top:3px}
+  #changeKey {display:flex;align-items:center;justify-content:flex-end;font-size:12px;gap:4px}
+  #changeKey b {color:#a95604;margin-left:8px;font-size:13px}
+  #board .tile.changed:before {border:0;background:transparent;top:2px;right:2px;border-radius:0;width:0;height:0;border-inline:4px solid transparent;content:""}
+  #board [data-delta=up].changed:before {border-bottom:7px solid #ba5800}
+  #board [data-delta=down].changed:before {border-top:7px solid #ba5800}
+  #board [data-delta=other].changed:before {width:6px;height:6px;border:0;border-radius:50%;background:#ba5800}
+  #board .tile.on.changed:before {filter:brightness(2.3)}
+  #exampleRule {color:#675d7a;font-size:12px}
+  #mixInfo {display:flex;flex-wrap:wrap;gap:0 17px;font-variant-numeric:tabular-nums}
+  #mixInfo>span {white-space:nowrap}
+  #mixNote {color:#922851;background:#ffe7ee;font-weight:700;font-size:12px;border-radius:13px;padding:5px 9px}
+  #before:before,.playSample:before {content:"";height:0;width:0;border:6px solid transparent;border-left:10px solid currentColor;border-right:0;margin-left:2px}
+  #before.audition:before,.playSample.audition:before {height:10px;width:10px;border:0;background:currentColor;margin:0;border-radius:2px}
+  .getSample:before {content:"";width:17px;height:17px;background:currentColor;clip-path:polygon(44% 8%,56% 8%,56% 56%,77% 35%,85% 43%,50% 78%,15% 43%,23% 35%,44% 56%,44% 8%,0 8%,0 80%,100% 80%,100% 92%,0 92%,0 8%)}
+  @media (prefers-reduced-motion:no-preference) {
+    .tape:has(.audition) .reels:after {animation:reel .55s linear infinite alternate}
+    @keyframes reel {to {transform:translateX(1.5px);box-shadow:16px 0 0 white}}
+  }
+  @media (max-width:740px) {
+    .bank .tile {height:30px}
+    #lamps {gap:9px}
+    #changeKey {justify-content:flex-start}
+    #changeKey b:first-child {margin-left:0}
+    #board .tile.changed:before {border-inline-width:3px;right:1px;top:1px}
+    #board [data-delta=up].changed:before {border-bottom-width:5px}
+    #board [data-delta=down].changed:before {border-top-width:5px}
+    #board [data-delta=other].changed:before {width:5px;height:5px}
+    #mixInfo {font-size:12px}
+    #mixNote {order:5}
+    #ribbon {padding:4px 5px}
+  }
+  #playTable {font-size:12px;padding:4px 13px;color:var(--accent);border-color:#d9cafa;min-width:70px;margin-right:auto}
+  #board .board-head {justify-content:flex-start}
+  #differences {font-size:12px;margin:9px 0;overflow-wrap:anywhere}
+  #differences h3 {font:700 13px system-ui;color:var(--ink);margin:9px 0 4px}
+  #differences div {display:grid;grid-template-columns:minmax(116px,25%) 1fr;gap:8px;padding:4px 8px;border-radius:6px}
+  #differences div:nth-child(even) {background:var(--soft)}
+  #differences b {color:var(--ink)}
+  @media (max-width:740px) {
+    #board .board-head {gap:7px}
+    #playTable {margin-right:0;margin-left:auto}
+    #lamps {width:100%;justify-content:space-between}
+    #changeKey {gap:3px}
+  }
 </style>
 </head>
 <body>
@@ -241,10 +421,11 @@ window.addEventListener("hashchange", openJapaneseSection);
   </nav>
 </header>
 <main>
-  <p class="lead"><strong>Press Play.</strong> Genesis builds speech from rules. Follow each sound in the <a href="#trace">phoneme trace</a> as it plays. <a href="./japanese.html#all-rules">Explore Japanese voice rules →</a></p>
+  <p class="lead"><strong>Press Play.</strong> Watch the bunny light up each sound. Flip to <a href="#mix">side B</a> to change the voice with WAVs.</p>
   <noscript>Turn on JavaScript to synthesize speech in your browser.</noscript>
   <section class="sheet player" aria-label="Speech synthesizer">
     <div class="art" aria-hidden="true">
+      <div id="ribbon" hidden></div>
       <svg viewBox="0 0 300 280">
         <defs>
           <path id="star" d="M0-15Q1-2 12 0 1 2 0 15-1 2-12 0-1-2 0-15Z"/>
@@ -289,31 +470,50 @@ window.addEventListener("hashchange", openJapaneseSection);
       </svg>
     </div>
     <div class="controls">
-      <div class="row">
-        <div class="langs" role="group" aria-label="Language or multilingual score">
-          <button id="en" aria-pressed="true">English</button>
-          <button id="ja" aria-pressed="false" title="Hear the same voice in Japanese"><span lang="ja">かわいい</span> · JP</button>
-          <button id="akina" aria-pressed="false" title="Mix four languages in one voice">AKINA</button>
+      <div class="row deck-bar">
+        <div class="sides" role="group" aria-label="Studio side">
+          <button id="sideA" aria-pressed="true" aria-controls="front"><b>A</b> Speak</button>
+          <button id="sideB" aria-pressed="false" aria-controls="back"><b>B</b> Mix WAVs</button>
         </div>
         <button id="reset" aria-label="Reset" title="Restore the original English text, voice and WAV">
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 9"/></svg><span>Reset</span>
         </button>
       </div>
-      <p id="akina-help" class="muted" hidden>Use <code>SAY en</code> for English, <code>ja</code> for kana, <code>es</code> for Spanish or <code>ca</code> for Catalan. ES and CA approximate sounds with existing gestures. <code>REST 18</code> adds 180 ms of rest at 10 ms per step.</p>
-      <textarea id="text" rows="2" maxlength="500" aria-label="Text to speak" spellcheck="false" autocomplete="off">Hi, friend! Listen to my little voice. Open source! Yay!</textarea>
-      <div id="voices" role="group" aria-label="Voice presets">
-        <span class="muted">Voice</span>
-        <button data-voice="kawaii" aria-pressed="true">Kawaii</button>
-        <button data-voice="mellow" aria-pressed="false">Mellow</button>
-        <button data-voice="bounce" aria-pressed="false">Bounce</button>
-        <button id="personal" data-voice="personal" aria-pressed="false" hidden>My voice</button>
-      </div>
-      <div class="tuning">
-        <label id="cutest-label" for="cutest">
-          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21 4 13C-3 6 6-2 12 6 18-2 27 6 20 13Z"/></svg>Cutest
-        </label>
-        <input type="range" id="cutest" min="0" max="1" step="0.01" value="0.75">
-        <output class="mono" id="amount" for="cutest">75%</output>
+      <div id="turn">
+        <div id="front">
+          <div class="row">
+            <div class="langs" role="group" aria-label="Language or multilingual score">
+              <button id="en" aria-pressed="true">English</button>
+              <button id="ja" aria-pressed="false" title="Hear the same voice in Japanese"><span lang="ja">かわいい</span> · JP</button>
+              <button id="akina" aria-pressed="false" title="Mix four languages in one voice">AKINA</button>
+            </div>
+          </div>
+          <p id="akina-help" class="muted" hidden>Use <code>SAY en</code> for English, <code>ja</code> for kana, <code>es</code> for Spanish or <code>ca</code> for Catalan. ES and CA approximate sounds with existing gestures. <code>REST 18</code> adds 180 ms of rest at 10 ms per step.</p>
+          <textarea id="text" rows="2" maxlength="500" aria-label="Text to speak" spellcheck="false" autocomplete="off">Hi, friend! Listen to my little voice. Open source! Yay!</textarea>
+          <div id="voices" role="group" aria-label="Voice presets">
+            <span class="muted">Voice</span><a href="#mix" id="mixNote" hidden></a>
+            <button data-voice="kawaii" aria-pressed="true">Kawaii</button>
+            <button data-voice="mellow" aria-pressed="false">Mellow</button>
+            <button data-voice="bounce" aria-pressed="false">Bounce</button>
+            <button id="personal" data-voice="personal" aria-pressed="false" hidden>My voice</button>
+          </div>
+          <div class="tuning">
+            <label id="cutest-label" for="cutest">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21 4 13C-3 6 6-2 12 6 18-2 27 6 20 13Z"/></svg>Cutest
+            </label>
+            <input type="range" id="cutest" min="0" max="1" step="0.01" value="0.75">
+            <output class="mono" id="amount" for="cutest">75%</output>
+          </div>
+        </div>
+        <div id="back" hidden>
+          <div class="row mix-intro"><strong>Teach the bunny a voice.</strong><button id="clearMix" disabled>Clear mix</button></div>
+          <div id="tapes"></div>
+          <div id="compare">
+            <button id="before" disabled>Before</button>
+            <div id="mixInfo" role="status"></div>
+          </div>
+          <p class="muted">Synthetic WAVs · Equal mix · <a href="#studio">Use your own WAV ↓</a></p>
+        </div>
       </div>
       <div class="actions">
         <button id="play">
@@ -340,6 +540,35 @@ window.addEventListener("hashchange", openJapaneseSection);
     <div id="edits"></div>
   </section>
 
+  <section id="board" class="sheet" aria-labelledby="board-title">
+    <div class="row board-head">
+      <h2 id="board-title"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h6v6H3zM15 3h6v6h-6zM3 15h6v6H3zM15 15h6v6h-6z"/></svg>Phoneme table</h2>
+      <button id="playTable" aria-label="Play this line">Play</button>
+      <div id="lamps"><span>In this line</span><span>Playing</span><span id="changedLabel" hidden>Changed</span></div>
+    </div>
+    <div id="changeKey" class="muted" hidden><b>▲</b> Higher <b>▼</b> Lower <b>●</b> Length or voicing</div>
+    <div id="banks">
+      <div><div class="bankName">English <small>ARPAbet</small></div><div class="bank" id="english" role="group" aria-label="English phones"></div></div>
+      <div><div class="bankName">JA · ES · CA <small>Shared gestures</small></div><div class="bank" id="gestures" role="group" aria-label="Shared gestures"></div></div>
+    </div>
+    <div id="meter">
+      <b id="activePhone" class="mono">♪</b>
+      <div><div id="reading"></div><div id="words"></div><div id="exampleRule"></div></div>
+      <button id="halt" hidden>Stop</button>
+    </div>
+    <div id="inspect" role="tooltip" hidden></div>
+    <details id="profile" hidden class="muted">
+      <summary>Which voice settings changed?</summary>
+      <p>Genesis analyzes the WAVs, blends the resulting profiles and applies the same profile across the line. Here are the settings used for playback, including Cutest.</p>
+      <div id="differences" class="mono"></div>
+    </details>
+    <details class="muted"><summary>How to read the lights</summary>
+      <p>The line under a tile means it occurs in your text. Pink follows playback, including unvoiced sounds. Amber shows the first change for each sound in this line. Point to a tile for its pitch and length before and after. The mixer shows the mean pitch across the voiced rows in the trace.</p>
+      <p>WAVs change the voice profile applied to the whole line. The underlying phone definitions stay fixed. The two N tiles represent different sounds, English n and Japanese ん.</p>
+      <p>The five examples favor frequent neighboring sounds in 1,534 English dictionary entries and 501 kana readings. Counts are distinct entries in this set. Rare pairs may have only one example. Six gestures without examples use vowel drills.</p>
+    </details>
+  </section>
+
   <section id="trace" class="sheet trace" aria-labelledby="trace-title">
     <div class="row">
       <h2 id="trace-title"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h4l3-9 5 18 3-9h5"/></svg>Phoneme trace</h2>
@@ -354,7 +583,7 @@ window.addEventListener("hashchange", openJapaneseSection);
     <p class="muted" id="key">Stress · 1 primary, 2 secondary, 0 unstressed. A dash in Pitch means unvoiced.</p>
   </section>
 
-  <section id="studio" class="sheet trace" aria-labelledby="studio-title" aria-busy="false">
+  <section hidden id="studio" class="sheet trace" aria-labelledby="studio-title" aria-busy="false">
     <div class="row">
       <h2 id="studio-title"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10v4m4-8v12m5-16v20m5-15v10m4-7v4"/></svg>My voice</h2>
       <span class="meta">On this device only</span>
@@ -394,6 +623,7 @@ window.addEventListener("hashchange", openJapaneseSection);
 <footer>
   <p>Three presets and your own voice · English, Japanese kana, Spanish and Catalan · Pure JavaScript · 48 kHz · No bundled recordings or neural weights</p>
   <div class="row">
+    <a href="./japanese.html#all-rules">Japanese voice rules</a>
     <a href="./index.html" download="Genesis-Kawaii.html">Download offline studio</a>
     <a href="https://github.com/poidowl/genesis/blob/gh-pages/demo/index.html">Studio source</a>
     <a href="./LICENSE">MIT License</a>
@@ -5897,7 +6127,7 @@ const EMPTY_TRAJ = new TrajectoryOp(
 
 
 
-return {CANONICAL_GESTURES,buildTrajectoryFromVesselPlan,TrajectoryOp,interp7,lerp};
+return {canonicalDurationHops,CANONICAL_GESTURES,buildTrajectoryFromVesselPlan,TrajectoryOp,interp7,lerp};
 })();
 modules["concepts/genesis/operators/inverse.mjs"]=(()=>{
 /**
@@ -12319,7 +12549,7 @@ function articulate(events, { tract = 1, coupling = 1 } = {}) {
   });
 }
 
-return {articulate};
+return {articulate, targets:{...vowels,...consonants}};
 })();
 modules["concepts/genesis/english/lexicon.mjs"]=(()=>{
 // Hand-written General American vocabulary. The first column
@@ -14379,7 +14609,7 @@ function planEnglish(text, options = {}) {
   return {words, events, phrases, style:d.style};
 }
 
-return {planEnglish};
+return {planEnglish,ticks};
 })();
 modules["concepts/genesis/english/settings.mjs"]=(()=>{
 const preset = {"schema":"genesis.vessel.v1","name":"kawaii","description":"A hand-shaped, bright, short-tract instrument. No recording or fitted voice table.","S":{"lambda":1.113,"dAlpha":-0.12,"c0":0,"cavityCos":[0.16,-0.28,0.52,-0.1],"cavitySin":[-0.18,0.32,0.08,-0.14],"sigmaScale":[1,1,1.06,1.07,1.13],"depthScale":0.94},"P":{"pitchRangeScale":1.08,"pitchMeanSt":3.35,"slopeSt":-0.24,"bowSt":0.76,"endingSt":0.64,"levelShiftDb":0,"endingFeatherDb":-1.3},"U":{"logSpeed":0.045,"vowelTilt":0.02,"pauseScale":-0.16,"finalLengthening":0.04},"A":{"coarticulationLogit":0.16,"releaseGainDb":-0.38,"endingBreathLogit":0.32}};
@@ -14652,8 +14882,21 @@ function fitVoice(bytes, {base, weight = 0.5, name = "custom_voice", maxSeconds 
   return {doc:checkVoice(voice.toJSON()), totalDurationSec:pcm.length/48000};
 }
 
-return {checkVoice,fitVoice};
+// Fold in a fixed slot order. Slot i contributes one of i+1 equal shares.
+function mixVoices(docs) {
+  const mixed = docs.map(d=>VesselOp.fromJSON(checkVoice(d)))
+    .reduce((a,b,i)=>VesselOp.morph(a,b,1/(i+1)));
+  return checkVoice({...mixed.toJSON(),name:"sample_mix",description:"Local WAV mix"});
+}
+return {checkVoice,fitVoice,mixVoices};
 })();
+const {CANONICAL_GESTURES,canonicalDurationHops} = modules["concepts/genesis/operators/utterance.mjs"];
+globalThis.GenesisTable = {
+  gestures:CANONICAL_GESTURES, duration:canonicalDurationHops,
+  ticks:modules["concepts/genesis/english/prosody.mjs"].ticks,
+  targets:modules["concepts/genesis/english/instrument.mjs"].targets,
+  preset:modules["concepts/genesis/english/settings.mjs"].preset
+};
 globalThis.GenesisVoice = modules["concepts/genesis/english/fit.mjs"];
 globalThis.GenesisEnglish = modules["concepts/genesis/english/speak.mjs"];
 })();</script>
@@ -14683,6 +14926,495 @@ SAY ca Hola, món!`};
     el.textContent = value;
     return el;
   };
+
+  // Table entries are [example, adjacent phones, distinct entries containing the pair].
+  // Keep the English N separate from the moraic nasal in the shared inventory.
+  const bank = {"en:AA":[["card","AA R",38],["park","P AA",13],["kana","AA N",13],["box","AA K",11],["got","AA T",11]],
+    "en:AE":[["band","AE N",37],["grass","R AE",17],["clap","L AE",15],["cafe","K AE",15],["tax","AE K",14]],
+    "en:AH":[["even","AH N",162],["able","AH L",81],["from","AH M",42],["color","K AH",42],["data","T AH",39]],
+    "en:AO":[["fork","AO R",47],["also","AO L",20],["form","F AO",16],["broad","R AO",10],["soft","AO F",10]],
+    "en:AW":[["brown","AW N",12],["about","AW T",7],["flour","AW ER",7],["cloud","L AW",6],["crowd","R AW",6]],
+    "en:AY":[["find","AY N",23],["drive","R AY",19],["july","L AY",18],["quite","AY T",17],["side","S AY",13]],
+    "en:EH":[["bend","EH N",57],["area","EH R",44],["cent","S EH",34],["felt","EH L",30],["best","EH S",26]],
+    "en:ER":[["after","T ER",31],["cover","V ER",19],["father","DH ER",15],["first","ER S",14],["dirty","D ER",13]],
+    "en:EY":[["data","EY T",25],["brain","R EY",24],["lady","L EY",18],["daily","D EY",17],["paint","EY N",16]],
+    "en:IH":[["fix","IH K",40],["into","IH N",38],["trip","R IH",33],["link","IH NG",32],["list","IH S",31]],
+    "en:IY":[["area","R IY",47],["only","L IY",35],["city","T IY",35],["clean","IY N",23],["many","N IY",22]],
+    "en:OW":[["only","OW N",23],["alone","L OW",20],["hero","R OW",19],["broke","OW K",14],["bold","OW L",13]],
+    "en:OY":[["point","OY N",3],["enjoy","JH OY",3],["avoid","V OY",2],["voice","OY S",2],["boy","B OY",1]],
+    "en:UH":[["stood","UH D",12],["pure","UH R",8],["cookie","UH K",6],["wolf","W UH",6],["put","UH T",5]],
+    "en:UW":[["cute","Y UW",24],["fruit","R UW",17],["user","UW Z",10],["into","T UW",10],["spoon","UW N",9]],
+    "en:P":[["press","P R",24],["space","S P",24],["spell","P EH",16],["plan","P L",15],["open","P AH",15]],
+    "en:T":[["best","S T",84],["bent","N T",77],["data","T AH",39],["city","T IY",35],["after","T ER",31]],
+    "en:K":[["color","K AH",42],["fix","IH K",40],["box","K S",28],["clap","K L",21],["echo","EH K",19]],
+    "en:B":[["busy","B IH",28],["able","B AH",21],["brain","B R",20],["club","AH B",14],["bend","B EH",11]],
+    "en:D":[["band","N D",49],["edit","D IH",24],["does","D AH",22],["body","D IY",20],["drop","D R",18]],
+    "en:G":[["agree","G R",24],["bigger","IH G",10],["angle","NG G",7],["gift","G IH",7],["again","AH G",6]],
+    "en:CH":[["nature","CH ER",7],["speech","IY CH",7],["rich","IH CH",5],["catch","AE CH",4],["kitchen","CH AH",4]],
+    "en:JH":[["jump","JH AH",9],["enjoy","N JH",8],["gentle","JH EH",7],["bridge","IH JH",6],["stage","EY JH",3]],
+    "en:F":[["fork","F AO",16],["frog","F R",14],["awful","F AH",14],["fix","F IH",14],["gift","IH F",14]],
+    "en:V":[["every","EH V",22],["cover","V ER",19],["even","V AH",17],["above","AH V",9],["alive","AY V",9]],
+    "en:TH":[["month","N TH",16],["think","TH IH",8],["thrown","TH R",7],["thirty","TH ER",5],["teeth","IY TH",4]],
+    "en:DH":[["father","DH ER",15],["mother","AH DH",6],["theirs","DH EH",6],["although","DH OW",3],["breathe","IY DH",3]],
+    "en:S":[["best","S T",84],["sunny","S AH",35],["cent","S EH",34],["just","AH S",32],["list","IH S",31]],
+    "en:Z":[["isn't","Z AH",12],["busy","IH Z",11],["user","UW Z",10],["please","IY Z",7],["close","OW Z",7]],
+    "en:SH":[["ocean","SH AH",21],["station","EY SH",8],["dish","IH SH",7],["sugar","SH UH",4],["direction","K SH",3]],
+    "en:ZH":[["measure","EH ZH",3],["pleasure","ZH ER",3],["usually","UW ZH",1],["version","ER ZH",1],["treasure","EH ZH",3]],
+    "en:HH":[["hand","HH AE",12],["hero","HH IH",11],["held","HH EH",9],["hello","HH AH",9],["hard","HH AA",8]],
+    "en:M":[["from","AH M",42],["must","M AH",27],["milk","M IH",15],["jump","M P",14],["swim","IH M",12]],
+    "en:N":[["even","AH N",162],["bent","N T",77],["bend","EH N",57],["band","N D",49],["into","IH N",38]],
+    "en:NG":[["link","IH NG",32],["bank","NG K",12],["among","AH NG",10],["thank","AE NG",10],["angle","NG G",7]],
+    "en:L":[["able","AH L",81],["only","L IY",35],["felt","EH L",30],["milk","IH L",25],["club","L AH",24]],
+    "en:R":[["area","R IY",47],["fork","AO R",47],["very","EH R",44],["card","AA R",38],["trip","R IH",33]],
+    "en:W":[["went","W EH",26],["swim","W IH",17],["once","W AH",15],["wild","W AY",13],["queen","K W",11]],
+    "en:Y":[["cute","Y UW",24],["young","Y AH",5],["yellow","Y EH",5],["cuter","K Y",4],["pure","Y UH",4]],
+    "ja:a":[["かわ","k a",62],["たかい","a k",44],["あまい","a i",41],["たべる","t a",31],["やさい","s a",28]],
+    "ja:i":[["あまい","a i",41],["ゆき","k i",36],["すし","sh i",33],["くり","r i",29],["ひる","i r",26]],
+    "ja:u":[["ぞう","o u",68],["ぼく","k u",54],["ゆうべ","u u",26],["ひる","r u",25],["くろ","u r",24]],
+    "ja:e":[["ぺん","e N",20],["かめ","m e",12],["ねむる","n e",12],["でんわ","d e",9],["てんき","t e",8]],
+    "ja:o":[["ぞう","o u",68],["たこ","k o",29],["ひと","t o",26],["ぼく","o k",22],["そら","o r",17]],
+    "ja:N":[["みかん","a N",26],["みんな","i N",22],["ぺん","e N",20],["ほん","o N",14],["てんき","N k",8]],
+    "ja:m":[["みみ","m i",25],["やま","m a",20],["かめ","a m",15],["もも","m o",15],["のむ","o m",13]],
+    "ja:n":[["はな","n a",19],["たのしい","a n",16],["ねむる","n e",12],["にじ","n i",12],["のぼる","n o",8]],
+    "ja:g":[["ながい","g a",14],["ごめん","g o",11],["かぎ","a g",9],["ねぎ","g i",8],["りんご","N g",6]],
+    "ja:d":[["でんわ","d e",9],["まど","d o",9],["だんご","d a",9],["ゔぃでお","i d",5],["からだ","a d",2]],
+    "ja:b":[["とぶ","b u",9],["ばす","b a",9],["ゆび","b i",9],["ゆうべ","u b",9],["たべる","b e",8]],
+    "ja:r":[["くり","r i",29],["ひる","i r",26],["そら","r a",26],["よる","r u",25],["くろ","u r",24]],
+    "ja:k":[["かわ","k a",62],["ぼく","k u",54],["たかい","a k",44],["ゆき","k i",36],["たこ","k o",29]],
+    "ja:t":[["たべる","t a",31],["ひと","t o",26],["あたま","a t",11],["てんき","t e",8],["ふぉと","o t",6]],
+    "ja:p":[["ぱふぇ","p a",7],["こっぷ","cl p",7],["さんぽ","N p",4],["ぷりん","p u",3],["ぺん","p e",3]],
+    "ja:ch":[["くち","ch i",13],["おちゃ","ch a",9],["みち","i ch",6],["うちわ","u ch",4],["かぼちゃ","o ch",3]],
+    "ja:ts":[["なつ","ts u",14],["つき","ts U",7],["きつね","I ts",5],["きせつ","e ts",3],["あつい","a ts",2]],
+    "ja:s":[["やさい","s a",28],["なす","a s",18],["ばす","s u",18],["すし","s U",9],["みせ","s e",8]],
+    "ja:sh":[["すし","sh i",33],["はし","a sh",13],["あした","sh I",8],["しゃしん","sh a",5],["ばしょ","sh o",4]],
+    "ja:f":[["ふぇす","f e",4],["そふぁ","f a",3],["ふぉと","f o",2],["おふぃす","o f",2],["かふぇ","a f",2]],
+    "ja:h":[["はな","h a",20],["ひる","h i",9],["ひと","h I",7],["ふゆ","h u",7],["ごはん","o h",6]],
+    "ja:br":[],"ja:y":[["へや","y a",19],["よる","y o",14],["ゆき","y u",13],["おゆ","o y",7],["はやい","a y",5]],
+    "ja:w":[["かわ","w a",22],["かわいい","a w",7],["にわ","i w",4],["でんわ","N w",2],["うわぎ","u w",1]],
+    "ja:z":[["みず","z u",7],["ひざ","i z",5],["ぞう","z o",5],["かぜ","a z",4],["ざっし","z a",4]],
+    "ja:j":[["にじ","j i",16],["ひょうじ","u j",5],["もみじ","i j",3],["にんじん","N j",2],["でじゃゔ","j a",2]],
+    "ja:v":[["いゔ","v u",3],["ゔぁにら","v a",2],["ゔぃおら","v i",2],["ゔぇいる","v e",2],["らいゔ","i v",2]],
+    "ja:I":[["ひかり","I k",10],["あした","sh I",8],["ひと","h I",7],["きく","k I",7],["きた","I t",5]],
+    "ja:U":[["つき","U k",11],["すし","s U",9],["つく","ts U",7],["くち","k U",7],["ふた","U t",4]],
+    "ja:ky":[["きょり","ky o",6],["きゅうり","ky u",5],["きゃく","ky a",3],["べんきょう","N ky",2],["ちきゅう","I ky",1]],
+    "ja:gy":[["ぎょうざ","gy o",7],["ぎゅうにゅう","gy u",2],["きんぎょ","N gy",2],["じゅぎょう","u gy",2],["ぎゃく","gy a",1]],
+    "ja:ny":[["かにゅう","ny u",8],["ゆにゅう","u ny",3],["にゃんこ","ny a",2],["しんにゅう","N ny",2],["きにゅう","i ny",2]],
+    "ja:hy":[["ひょう","hy o",8],["とうひょう","u hy",2],["ひゃく","hy a",1],["ひゅうひゅう","hy u",1],["もくひょう","U hy",1]],
+    "ja:by":[["びょうき","by o",6],["かんびょう","N by",3],["びゃくや","by a",2],["びゅっふぇ","by u",2],["おくびょう","u by",1]],
+    "ja:py":[["いっぴょう","py o",6],["かんぴょう","N py",4],["はっぴょう","cl py",4],["ぴゅあ","py u",2],["ろっぴゃく","py a",2]],
+    "ja:my":[["みょうじ","my o",5],["みゃく","my a",4],["ぶんみゃく","N my",3],["びみょう","i my",2],["みゅうじかる","my u",1]],
+    "ja:ry":[["りょこう","ry o",10],["むりょう","u ry",4],["みりょく","i ry",3],["りゅう","ry u",2],["りゃく","ry a",1]],
+    "ja:ty":[],"ja:dy":[],"ja:fy":[],"ja:kw":[],"ja:gw":[],"ja:cl":[["ざっし","a cl",9],["こっぷ","cl p",7],["ほっぺ","o cl",6],["がっこう","cl k",5],["ずっと","cl t",5]]};
+  const cells = new Map();
+  const keyFor = (r,language) => ((r.lang || language)==="en" ? "en:" : "ja:") + r.phone;
+  const labels = ["Vowel", "Closure / release", "Friction / breath", "Sonorant", "Compound gesture"];
+  const groups = {
+    en:["AA AE AH AO AW AY EH ER EY IH IY OW OY UH UW", "P B T D K G CH JH","F V TH DH S Z SH ZH HH","M N NG L R W Y"],
+    ja:["a i u e o I U","p b t d k g ch ts cl","s z sh j f v h br","m n N y w r","ky gy ny hy by py my ry ty dy fy kw gw"]
+  };
+  let lit, eventRow, preview, pointed, focused;
+  const inspector = $("#inspect");
+  const reading = $("#reading"), words = $("#words"), lamp = $("#activePhone");
+  const idle = () => {
+    lamp.textContent = "♪";
+    reading.textContent = "Point to a sound for its rules. Tap to hear five examples.";
+    words.textContent = "";
+  };
+  const hzText = r => r.hz ? r.hz+" Hz" : "unvoiced";
+  const detail = r => hzText(r)+" · "+r.durationMs+" ms";
+  function light(row,language) {
+    if (row===eventRow) return;
+    eventRow=row;
+    const cell = row && cells.get(keyFor(row,language));
+    if (lit) lit.button.classList.remove("on");
+    if (cell) {
+      if (lit === cell) void cell.button.offsetWidth; // restart the glow on repeated phones
+      cell.button.classList.add("on");
+    }
+    lit=cell;
+    lamp.textContent = row?.phone || "♪";
+    if (preview?.cell) {
+      const i = row ? (row.line-2)/2 : -1;
+      if (i>=0 && preview.cues[i]) $("#exampleRule").textContent=preview.cell.phone+" · "+preview.cues[i].rule;
+      Array.from(words.children).forEach((tag,k)=>tag.classList.toggle("now",i===k));
+      reading.textContent = preview.cell.phone + (preview.cell.drill ? " · Vowel drills" : " · Five examples") +
+        (row ? "   /   "+preview.cell.examples[i][1]+" · "+detail(row) : "");
+    } else if (row) {
+      reading.textContent = (preview ? preview.label+"   /   " : "") + row.word + " · " + detail(row);
+      words.textContent = row.rule;
+    } else if (!preview) idle();
+  }
+  function inspect(cell) {
+    inspector.hidden = !cell;
+    if (!cell) return;
+    const {button,phone,en,examples,drill,group,uses,changed} = cell;
+    const {ticks,targets,gestures,duration} = GenesisTable;
+    const g=gestures[phone];
+    const resonances=en ? targets[phone].slice(0,3) : [g.f1,g.f2,g.f3];
+    const ms=10*(en ? ticks[phone] : duration(phone));
+    const heading = make("b",phone+"  ·  "+(en?"EN":"JA / ES / CA")+"  ·  "+labels[group]);
+    const basis = make("p","Base "+ms+" ms · Targets "+resonances.join(" / ")+" Hz");
+    inspector.replaceChildren(heading,basis);
+    const use=changed || uses[0];
+    if (use) {
+      const {now,then} = use;
+      const line = make("p",now.word+"  ·  "+(changed ? detail(then)+" → " : "")+detail(now));
+      line.className="applied";
+      inspector.append(line,make("p",now.rule));
+    }
+    const examplesRow = make("div","");
+    inspector.append(make("div",drill ? "Five vowel drills" : "Hear five · pair × entries"));
+    examplesRow.className="pairs";
+    for (const [word,pair,count] of examples) {
+      const item=make("span",drill ? pair : word);
+      if (!drill) item.append(make("small",pair+" ×"+count));
+      examplesRow.append(item);
+    }
+    inspector.append(examplesRow);
+    inspector.hidden=false;
+    const box=button.getBoundingClientRect(), w=inspector.offsetWidth,h=inspector.offsetHeight;
+    inspector.style.left=Math.max(6, Math.min(innerWidth-w-6,box.left+(box.width-w)/2))+"px";
+    inspector.style.top=(box.top>h+10 ? box.top-h-8 : Math.min(innerHeight-h-6,box.bottom+8))+"px";
+  }
+  const hideInfo=()=>{pointed=focused=null;inspector.hidden=true;};
+  window.addEventListener("scroll",hideInfo,{passive:true});
+  window.addEventListener("resize",hideInfo);
+  for (const [language,rows] of Object.entries(groups)) {
+    const en=language==="en";
+    const pane=en?$("#english"):$("#gestures");
+    rows.forEach((symbols,group)=> {
+      for (const phone of symbols.split(" ")) {
+        const key=language+":"+phone, drill=!bank[key].length;
+        // Stressed vowels keep all five targets distinct in the Catalan reader.
+        const examples=drill ? Array.from("àíúéó",(v,i)=>[phone+"'"+v,phone+" "+"aiueo"[i]]) : bank[key];
+        const button=make("button",phone);
+        const cell={phone,en,group,examples,drill,button,uses:[]};
+        cells.set(key,cell);
+        button.className="tile family"+group;
+        button.dataset.phone=key;
+        button.setAttribute("aria-label",(en?"English ":"Shared ")+phone+" · Play five "+(drill?"vowel drills":"examples"));
+        button.setAttribute("aria-describedby","inspect");
+        button.onpointerenter=e=>{if (e.pointerType!=="touch") inspect(pointed=cell);};
+        button.onpointerleave=()=>{pointed=null;inspect(focused);};
+        button.onfocus=()=>{if (button.matches(":focus-visible")) inspect(focused=cell);};
+        button.onblur=()=>{focused=null;inspect(pointed);};
+        button.onclick=()=>{
+          hideInfo();
+          if (preview?.cell===cell) return stopPreview();
+          if (pending) render();
+          const score="AKINA NEON 1\n"+examples.map(([word])=>"SAY "+(drill?"ca":language)+" "+word).join("\nREST 17\n");
+          try {
+            const clip=GenesisEnglish.speak(score,{lang:"akina",voice:chosenVoice(),cutest:+slider.value});
+            audition(clip,button,phone,cell);
+          } catch (e) { status.textContent=e.message; }
+        };
+        pane.append(button);
+      }
+    });
+  }
+  // All auditions share the same transport lock with the main line. Only the main
+  // render owns the text editor, seek bar, trace and Save WAV button.
+  function stopPreview() {
+    transport++;
+    if (!preview) return;
+    const {media,raf,button,url}=preview;
+    preview=null;
+    cancelAnimationFrame(raf);
+    media.onended=media.onerror=null;
+    media.pause();
+    URL.revokeObjectURL(url);
+    button.classList.remove("audition");
+    $(".art").classList.remove("playing","speaking");
+    $("#exampleRule").textContent="";
+    $("#halt").hidden=true;
+    light(null);
+    idle();
+  }
+  function audition(clip,button,label,cell) {
+    if (preview?.button===button) return stopPreview();
+    stop();
+    const url=URL.createObjectURL(new Blob([clip.wav],{type:"audio/wav"}));
+    const media=new Audio(url);
+    const task=preview={media,url,button,label,cell};
+    $("#halt").hidden=false;
+    button.classList.add("audition");
+    $(".art").classList.add("playing");
+    reading.textContent=label;
+    words.replaceChildren();
+    if (cell) {
+      for (const [word,pair] of cell.examples) words.append(make("span",cell.drill?pair:word));
+      task.cues=cell.examples.map((_,index)=>clip.rows.find(r=>r.line===2*(index+1) && keyFor(r,clip.lang)===cell.button.dataset.phone));
+    }
+    const tick=()=>{
+      if (preview!==task) return;
+      const ms=media.currentTime*1000;
+      const row=clip.rows.find(r=>r.startMs<=ms && ms<r.startMs+r.durationMs);
+      light(row||null,clip.lang);
+      $(".art").classList.toggle("speaking",!!row?.hz);
+      task.raf=requestAnimationFrame(tick);
+    };
+    const fail=()=>{if (preview===task) {stopPreview(); status.textContent="Playback unavailable. Try again.";}};
+    media.onended=stopPreview;
+    media.onerror=fail;
+    media.play().catch(fail);
+    tick();
+  }
+  $("#halt").onclick=stopPreview;
+  document.addEventListener("keydown",e=>{if(e.key==="Escape"){hideInfo();stopPreview();}});
+
+  const samples = [
+    {
+      name: "Deep", text: "Hi, friend! Listen to my little voice.",
+      voice: {
+        S: {lambda: 0.87, dAlpha: 0.22, sigmaScale: [0.72, 0.8, 0.85, 0.86, 0.9], depthScale: 1.13},
+        P: {pitchMeanSt: -7.5, pitchRangeScale: 0.82, slopeSt: -0.94, bowSt: 0.34, endingSt: -0.83},
+        U: {logSpeed: -0.1, vowelTilt: 0.03, pauseScale: 0.12, finalLengthening: 0.09},
+        A: {releaseGainDb: 0.52, endingBreathLogit: -0.22}
+      }
+    },
+    {
+      name: "High", text: "Hi, friend! Listen to my little voice.",
+      voice: {
+        S: {lambda: 1.22, dAlpha: -0.23, sigmaScale: [0.6, 0.74, 0.88, 0.98, 1.01], depthScale: 1.04},
+        P: {pitchMeanSt: 7.55, pitchRangeScale: 1.18, slopeSt: 0.37, bowSt: 0.94, endingSt: 1.42},
+        U: {logSpeed: 0.08, vowelTilt: 0.03, pauseScale: -0.14, finalLengthening: 0.1},
+        A: {releaseGainDb: 0.24, endingBreathLogit: 0.1}
+      }
+    },
+    {
+      name: "Airy", text: "Hi, friend! Listen to my little voice.",
+      voice: {
+        S: {lambda: 1.04, dAlpha: 0.31, sigmaScale: [2.1, 2.4, 3.1, 3.4, 2.65], depthScale: 0.68},
+        P: {pitchMeanSt: 1.35, pitchRangeScale: 0.73, slopeSt: -0.26, bowSt: 0.25, endingSt: 0.23, endingFeatherDb: -3.9},
+        U: {logSpeed: -0.04, vowelTilt: 0.12, pauseScale: 0.23, finalLengthening: 0.1},
+        A: {coarticulationLogit: 0.65, releaseGainDb: -1.8, endingBreathLogit: 0.93}
+      }
+    },
+    {
+      name: "Brisk", text: "Hi, friend! Listen to my little voice.",
+      voice: {
+        S: {lambda: 1.08, dAlpha: -0.16, sigmaScale: [0.68, 0.77, 0.84, 0.93, 0.9], depthScale: 1.19},
+        P: {pitchMeanSt: 3.22, pitchRangeScale: 1.72, slopeSt: 0.76, bowSt: 1.88, endingSt: 1.65},
+        U: {logSpeed: 0.23, vowelTilt: -0.17, pauseScale: -0.6, finalLengthening: 0.03},
+        A: {coarticulationLogit: -0.36, releaseGainDb: 1.5, endingBreathLogit: -0.1}
+      }
+    }
+  ];
+  const slots=[];
+  let mixDoc, loadingMix=false, revision=0, baseline, personalBefore;
+  const baseVoice=()=>voice==="personal"?personal:voice;
+  const chosenVoice=()=>mixDoc || baseVoice();
+  const picked=()=>slots.filter(slot=>slot.box.checked);
+  function showProfile(then,now) {
+    $("#profile").hidden=!then;
+    const diff=$("#differences");
+    diff.replaceChildren();
+    if (!then) return;
+    const names={S:"Resonance",P:"Pitch and level",U:"Timing",A:"Articulation"};
+    for (const k in names) {
+      const changed=[];
+      for (const [key,value] of Object.entries(now[k])) {
+        const prior=then[k][key];
+        if (String(value)===String(prior)) continue;
+        const entry=make("div","");
+        entry.append(make("b",key),make("span",String(prior)+" → "+String(value)));
+        changed.push(entry);
+      }
+      if (changed.length) diff.append(make("h3",names[k]),...changed);
+    }
+    if (!diff.childElementCount) diff.textContent="All voice settings match.";
+  }
+  function updateBoard() {
+    hideInfo();
+    idle();
+    const compareVoice=mixDoc ? baseVoice() : voice==="personal" ? personalBefore : null;
+    baseline=null;
+    if (result && compareVoice && !loadingMix) {
+      try {
+        baseline=GenesisEnglish.speak(text.value,{lang,voice:compareVoice,cutest:+slider.value,overrides});
+      } catch { /* A different timing profile can exceed the renderer duration limit. */ }
+    }
+    showProfile(baseline?.vessel,result?.vessel);
+    const aligned=baseline && baseline.rows.length===result.rows.length &&
+      baseline.rows.every((r,i)=>keyFor(r,lang)===keyFor(result.rows[i],lang));
+    for (const cell of cells.values()) {
+      cell.uses=[];
+      cell.changed=null;
+      cell.button.disabled=loadingMix;
+    }
+    result?.rows.forEach((now,i)=>{
+      const cell=cells.get(keyFor(now,lang));
+      if (!cell) return;
+      const then=aligned && baseline.rows[i], use={now,then};
+      cell.uses.push(use);
+      if (then && (then.hz!==now.hz || then.durationMs!==now.durationMs)) cell.changed??=use;
+    });
+    let count=0;
+    for (const cell of cells.values()) {
+      cell.button.classList.toggle("used",cell.uses.length>0);
+      cell.button.classList.toggle("changed",!!cell.changed);
+      delete cell.button.dataset.delta;
+      if (cell.changed) {
+        count++;
+        // Mark the first changed occurrence, exactly the one in the tooltip.
+        const {now,then}=cell.changed;
+        cell.button.dataset.delta=now.hz && then.hz && now.hz!==then.hz ?
+          (now.hz>then.hz ? "up" : "down") : "other";
+      }
+    }
+    $("#before").disabled=loadingMix||!baseline;
+    $("#changedLabel").hidden=!aligned;
+    $("#changedLabel").textContent=count+" changed";
+    $("#changeKey").hidden=!aligned;
+    if (loadingMix) return;
+    const info=$("#mixInfo");
+    const names=mixDoc ? picked().map(s=>s.name).join(" + ") : "";
+    $("#ribbon").hidden=!mixDoc;
+    $("#ribbon").textContent=names;
+    $("#mixNote").hidden=!mixDoc;
+    $("#mixNote").textContent=names;
+    for (const button of choices) button.setAttribute("aria-pressed",String(!mixDoc && voice===button.dataset.voice));
+    if (aligned) {
+      const pitch=r=>{
+        const voiced=r.rows.filter(x=>x.hz);
+        return voiced.length ? Math.round(voiced.reduce((sum,x)=>sum+x.hz,0)/voiced.length)+" Hz" : "—";
+      };
+      const length=r=>(r.pcm.length/r.sampleRate).toFixed(2);
+      info.replaceChildren(make("span","Mean pitch "+pitch(baseline)+" → "+pitch(result)),
+        make("span","Length "+length(baseline)+" → "+length(result)+" s"));
+    } else if (compareVoice) info.textContent="Choose a shorter valid line on side A to compare.";
+    else info.textContent="Try Deep or High, then press Play.";
+  }
+  $("#before").onclick=()=>{if (baseline) audition(baseline,$("#before"),"Before");};
+
+  // Synthesize each downloadable WAV locally, then fit its actual PCM using
+  // the same analyzer as Learn from WAV. Never use the source knobs as the fit.
+  function prepare(slot) {
+    if (slot.ready) return slot.ready;
+    const code=`
+      self.onmessage=({data})=>{
+        try {
+          const src=structuredClone(GenesisTable.preset);
+          for (const [k,params] of Object.entries(data.voice)) Object.assign(src[k],params);
+          const {wav,rows,lang}=GenesisEnglish.speak(data.text,{voice:src,cutest:.75});
+          const {doc}=GenesisVoice.fitVoice(wav);
+          self.postMessage({wav,rows,lang,doc});
+        } catch(e) { self.postMessage({error:e.message}); }
+      };`;
+    const url=URL.createObjectURL(new Blob([$("#genesis-core").textContent,"\n",code],{type:"text/javascript"}));
+    let worker;
+    slot.ready=new Promise((resolve,reject)=>{
+      worker=new Worker(url);
+      worker.onerror=()=>reject(Error("Could not start the WAV analyzer."));
+      worker.onmessage=({data})=>data.error ? reject(Error(data.error)) : resolve(data);
+      worker.postMessage(slot.recipe);
+    }).catch(e=>{slot.ready=null;throw e;}).finally(()=>{worker?.terminate();URL.revokeObjectURL(url);});
+    return slot.ready;
+  }
+  function busy(active) {
+    loadingMix=active;
+    $("#tapes").setAttribute("aria-busy",String(active));
+    for (const cell of cells.values()) cell.button.disabled=active;
+    $("#before").disabled=active||!baseline;
+    seek.disabled=save.disabled=play.disabled=active||!result;
+    if (active) $("#mixInfo").textContent="Making and analyzing WAVs on this device…";
+  }
+  function clearSelection() {
+    revision++;
+    mixDoc=null;
+    for (const {box} of slots) box.checked=false;
+    $("#clearMix").disabled=true;
+    busy(false);
+  }
+  async function applyMix() {
+    const id=++revision, selected=picked();
+    stop();
+    $("#clearMix").disabled=!selected.length;
+    busy(!!selected.length);
+    try {
+      const clips=await Promise.all(selected.map(prepare));
+      if (id!==revision) return;
+      mixDoc=clips.length ? GenesisVoice.mixVoices(clips.map(c=>c.doc)) : null;
+      busy(false);
+      render();
+    } catch(e) {
+      if (id!==revision) return;
+      clearSelection();
+      render();
+      $("#mixInfo").textContent=e.message+" Restored the previous voice.";
+    }
+  }
+  function setupDeck() {
+    const localPlay=$("#playTable");
+    const sync=()=>{
+      localPlay.disabled=play.disabled;
+      localPlay.textContent=$("#play span").textContent;
+      localPlay.setAttribute("aria-label",localPlay.textContent+" this line");
+    };
+    localPlay.onclick=()=>play.click();
+    new MutationObserver(sync).observe(play,{attributes:true,childList:true,subtree:true});
+    sync();
+    const showSide=()=>{
+      const b=location.hash==="#mix"||location.hash==="#studio";
+      $("#sideA").setAttribute("aria-pressed",String(!b));
+      $("#sideB").setAttribute("aria-pressed",String(b));
+      $("#front").hidden=b;
+      $("#back").hidden=!b;
+      $("#studio").hidden=!b;
+      $(".player").classList.toggle("flipped",b);
+      if (location.hash==="#studio") $("#studio").scrollIntoView();
+    };
+    $("#sideA").onclick=()=>{location.hash="speak";};
+    $("#sideB").onclick=()=>{location.hash="mix";};
+    window.addEventListener("hashchange",showSide);
+    showSide();
+    for (const [i,recipe] of samples.entries()) {
+      const tape=make("div","");
+      tape.className="tape tone"+i;
+      const label=make("label",""), box=document.createElement("input");
+      box.type="checkbox";
+      box.autocomplete="off";
+      const slot={recipe,name:recipe.name,box};
+      slots.push(slot);
+      box.onchange=applyMix;
+      const reels=make("span","");
+      reels.className="reels";
+      label.append(box,reels,make("strong",recipe.name));
+      const hear=make("button",""), download=make("button","");
+      hear.className="playSample";
+      download.className="getSample";
+      for (const [button,action] of [[hear,"Play"],[download,"Download"]]) {
+        button.title=action+" "+slot.name+" source WAV";
+        button.setAttribute("aria-label",button.title);
+        button.onclick=async()=>{
+          if (button===hear && preview?.button===hear) return stopPreview();
+          if (button===hear) {
+            if (pending) render();
+            stop();
+          }
+          const id=transport;
+          button.disabled=true;
+          try {
+            const clip=await prepare(slot);
+            if (button===hear) {
+              if (id===transport) audition(clip,button,slot.name+" WAV");
+            } else {
+              const a=document.createElement("a");
+              a.href=URL.createObjectURL(new Blob([clip.wav],{type:"audio/wav"}));
+              a.download="genesis-"+slot.name.toLowerCase()+".wav";
+              a.click();
+              setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+            }
+          } catch(e) {$("#mixInfo").textContent=e.message;}
+          finally {button.disabled=false;}
+        };
+      }
+      tape.append(label,hear,download);
+      $("#tapes").append(tape);
+    }
+    $("#clearMix").onclick=()=>{clearSelection();render();};
+  }
+  let transport=0;
 
   // Build the trace and wave from the same render as the downloadable WAV.
   function draw() {
@@ -14723,7 +15455,8 @@ SAY ca Hola, món!`};
     total = pcm ? pcm.length / result.sampleRate : 0;
     $("#duration").textContent = total.toFixed(2) + " s";
     seek.max = total;
-    seek.disabled = save.disabled = play.disabled = !result;
+    seek.disabled = save.disabled = play.disabled = loadingMix || !result;
+    updateBoard();
     moveTo(0);
   }
 
@@ -14797,6 +15530,7 @@ SAY ca Hola, món!`};
     if (current === next) return;
     current?.removeAttribute("aria-current");
     current = next;
+    light(current ? result.rows[index] : null, lang);
     $(".art").classList.toggle("speaking", Boolean(current && result.rows[index].hz));
     if (current) {
       current.setAttribute("aria-current", "true");
@@ -14805,6 +15539,7 @@ SAY ca Hola, món!`};
   }
 
   function stop(paused = false) {
+    stopPreview();
     const position = paused && audio ? audio.currentTime : 0;
     cancelAnimationFrame(frame);
     if (audio) {
@@ -14821,7 +15556,8 @@ SAY ca Hola, món!`};
 
   function start() {
     if (pending) render();
-    if (!result || audio) return;
+    if (!result || audio || loadingMix) return;
+    stopPreview();
     if (offset >= total) offset = 0;
     const media = audio = new Audio(result.url);
     media.currentTime = offset;
@@ -14853,7 +15589,7 @@ SAY ca Hola, món!`};
     status.textContent = "";
     try {
       if (!text.value.trim()) throw Error("Enter some text to hear the voice.");
-      const next = GenesisEnglish.speak(text.value, {lang, voice:voice === "personal" ? personal : voice, cutest:Number(slider.value), overrides});
+      const next = GenesisEnglish.speak(text.value, {lang, voice:chosenVoice(), cutest:Number(slider.value), overrides});
       if (!next.pcm.length) throw Error("Enter some text to hear the voice.");
       next.url = URL.createObjectURL(new Blob([next.wav], {type:"audio/wav"}));
       if (result) URL.revokeObjectURL(result.url);
@@ -14878,8 +15614,9 @@ SAY ca Hola, món!`};
     stop();
     clearTimeout(pending);
     status.textContent = "";
-    play.disabled = false;
+    play.disabled = loadingMix;
     seek.disabled = save.disabled = true;
+    $("#before").disabled=true;
     $("#edits").replaceChildren();
     pending = setTimeout(() => render(), 240);
   }
@@ -14908,6 +15645,7 @@ SAY ca Hola, món!`};
   slider.onchange = () => { if (pending) render(); };
   play.onclick = () => audio ? stop(true) : start();
   seek.oninput = () => {
+    stopPreview();
     offset = Number(seek.value);
     if (audio) audio.currentTime = offset;
     moveTo(offset, true);
@@ -14915,6 +15653,7 @@ SAY ca Hola, món!`};
   for (const b of languages) b.onclick = () => { select(b.id); start(); };
   const choices = document.querySelectorAll("#voices button");
   function setVoice(name) {
+    clearSelection();
     voice = name;
     for (const b of choices) b.setAttribute("aria-pressed", String(b.dataset.voice === name));
   }
@@ -14940,7 +15679,7 @@ SAY ca Hola, món!`};
   save.onclick = () => {
     const a = document.createElement("a");
     a.href = result.url;
-    a.download = "genesis-" + voice + "-" + lang + ".wav";
+    a.download = "genesis-" + (mixDoc ? "mix" : voice) + "-" + lang + ".wav";
     a.click();
   };
 
@@ -14953,6 +15692,7 @@ SAY ca Hola, món!`};
   }
   function showVoice(doc, message, resetAmount = true) {
     GenesisVoice.checkVoice(doc);
+    personalBefore = baseVoice();
     previous = personal;
     personal = doc;
     $("#personal").hidden = $("#voiceFields").hidden = false;
@@ -15055,6 +15795,7 @@ SAY ca Hola, món!`};
     input.onchange = () => readVoice(input);
   }
 
+  setupDeck();
   select("en");
 })();
 </script>
