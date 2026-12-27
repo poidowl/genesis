@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; worker-src 'self'; connect-src 'self'; media-src 'self' blob:; img-src 'self' data:; style-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <meta name="description" content="Genesis is an open-source Japanese speech synthesizer with readable, editable rules. Try it entirely in your browser.">
+  <title>Genesis — Japanese speech from rules you can read</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231e3d32'/%3E%3Cpath d='M7 13v6m5-11v16m5-20v24m5-19v14m5-10v6' stroke='%23f5f0e5' stroke-width='2.5' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./style.css">
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <div class="wrap">
+    <header class="top">
+      <a class="brand" href="./" aria-label="Genesis Kawaii voice studio"><span class="logo" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>Genesis</a>
+      <nav aria-label="Page links">
+        <a href="./">Kawaii studio</a>
+        <a href="#rules">Edit a rule</a>
+        <a href="#custom">Create voice</a>
+        <a class="source" href="https://github.com/poidowl/genesis">GitHub <span aria-hidden="true">↗</span></a>
+      </nav>
+    </header>
+
+    <main>
+      <section class="hero">
+        <p class="eyebrow">Open-source Japanese text-to-speech</p>
+        <h1>Speech made from<br><em>rules you can read.</em></h1>
+        <p class="lede">Type a sentence, change the rule behind its intonation, and hear what happens. Genesis synthesizes 48 kHz audio in pure JavaScript, right here in your browser.</p>
+        <ul class="facts" aria-label="About the synthesizer">
+          <li>No neural model</li><li>Built-in voices derived from synthetic audio</li><li>Audio stays on your device</li>
+        </ul>
+      </section>
+
+      <div class="studio">
+        <section class="card speak-card" aria-labelledby="speak-heading">
+          <div class="section-head"><span class="step">01</span><h2 id="speak-heading">Say something</h2></div>
+          <label for="text">Japanese text</label>
+          <textarea id="text" lang="ja" rows="3" maxlength="160" spellcheck="false" aria-describedby="text-help">このこえ、きこえる？</textarea>
+          <p class="help" id="text-help">Use hiragana or katakana. A few common kanji are supported. Use <a href="./">Kawaii studio</a> for English. End a question with <span lang="ja">？</span> or <code>?</code>. Maximum 160 characters.</p>
+
+          <p class="label" id="examples-label">Try an example</p>
+          <div class="examples" id="examples" role="group" aria-labelledby="examples-label"></div>
+
+          <div class="controls">
+            <div class="voice-field">
+              <label for="voice">Voice</label>
+              <select id="voice" disabled><option value="orphan">orphan — default</option></select>
+            </div>
+            <button class="primary" id="speak" type="button" disabled><span aria-hidden="true">▶</span> Speak</button>
+            <button id="stop" type="button" disabled>Stop</button>
+          </div>
+          <p id="status" class="status" role="status" aria-live="polite">Loading the synthesizer…</p>
+        </section>
+
+        <section class="card rules-card" id="rules" aria-labelledby="rules-heading">
+          <div class="section-head"><span class="step">02</span><h2 id="rules-heading">Change a rule</h2></div>
+          <p class="intro">This rule raises the pitch at the end of a question. The default expression adds <strong>4.8 semitones</strong> to the final vowel or nasal sound.</p>
+          <div class="code">
+            <div class="code-title"><span>JSON</span><span id="rule-source">default.lawbook.json</span></div>
+            <div class="code-body">
+              <div>{</div>
+              <div class="indent"><span class="key">"id"</span>: <span class="str">"law_02_question_rise"</span>,</div>
+              <div class="indent"><span class="key">"generator"</span>: <span class="str">"pitch_st"</span>,</div>
+              <div class="indent"><span class="key">"when"</span>: <span class="str">"isPhraseFinal &gt; 0 &amp;&amp; isQuestion &gt; 0"</span>,</div>
+              <div class="indent edit-line"><label for="expr" class="key">"expr"</label>: <input id="expr" type="text" value="4.8" maxlength="160" spellcheck="false" autocomplete="off" aria-describedby="expr-help"></div>
+              <div>}</div>
+            </div>
+          </div>
+          <div class="slider-row">
+            <label for="rise">Pitch change</label>
+            <input id="rise" type="range" min="-6" max="12" step="0.1" value="4.8">
+            <output id="rise-output" for="rise">+4.8 st</output>
+          </div>
+          <div class="quick" aria-label="Question rule presets">
+            <button type="button" data-expr="0">No rise · 0</button>
+            <button type="button" data-expr="4.8">Default · 4.8</button>
+            <button type="button" data-expr="10">High rise · 10</button>
+            <button type="button" data-expr="-4">Falling · −4</button>
+          </div>
+          <p class="help" id="expr-help">Edit the expression directly, for example <code>8 * tail</code>. <code>tail</code> increases toward the end of a phrase. The rule's value is limited to −12…12 semitones.</p>
+          <div class="rule-actions">
+            <button type="button" id="compare" disabled>Play default rule</button>
+            <button type="button" id="reset">Reset rule</button>
+          </div>
+          <details id="all-rules">
+            <summary>See all active rules</summary>
+            <div class="table-scroll"><table>
+              <thead><tr><th scope="col">Rule</th><th scope="col">When</th><th scope="col">Expression</th></tr></thead>
+              <tbody id="rules-body"></tbody>
+            </table></div>
+            <button type="button" id="download-rules" disabled>Download rules JSON</button>
+          </details>
+        </section>
+      </div>
+
+      <section class="card output-card" aria-labelledby="output-heading">
+        <div class="output-head">
+          <div class="section-head"><span class="step">03</span><h2 id="output-heading">Listen and inspect</h2></div>
+          <a id="download" class="button" aria-disabled="true" role="link" tabindex="-1">Download WAV</a>
+        </div>
+        <div class="chart-wrap">
+          <canvas id="chart" role="img" aria-label="Waveform and pitch contour of the generated speech"></canvas>
+          <p id="chart-empty">Generate speech to see its waveform and pitch.</p>
+        </div>
+        <div class="output-meta">
+          <div class="legend"><span><i class="wave-key"></i>Waveform</span><span><i class="pitch-key"></i>Pitch (Hz, left axis)</span><span><i class="base-key"></i>Default-rule pitch</span></div>
+          <p id="audio-info">48 kHz · mono · 16-bit PCM WAV</p>
+        </div>
+        <p id="reading" class="help"></p>
+      </section>
+
+      <section class="card custom-card" id="custom" aria-labelledby="custom-heading">
+        <div class="custom-intro">
+          <div class="section-head"><span class="step">04</span><h2 id="custom-heading">Make your own voice</h2></div>
+          <p>Choose a WAV file and enter the Japanese words spoken in it. Genesis aligns the transcript to the audio and adapts its voice rules, using the same fitting code as the command-line tool.</p>
+          <p class="privacy"><strong>Processed locally.</strong> Your file is read by this page and is never uploaded or saved by the site.</p>
+          <button type="button" id="sample" disabled>Try with a synthetic sample</button>
+          <p class="help">The sample uses the built-in <code>haku_baritone</code> voice, so you can hear the difference from <code>orphan</code>.</p>
+        </div>
+        <div class="custom-form">
+          <label for="wav-file">Local WAV file</label>
+          <input id="wav-file" type="file" accept=".wav,audio/wav,audio/wave,audio/x-wav" aria-describedby="wav-help">
+          <p class="help" id="wav-help">A short clip of speech, 0.1–20 seconds, up to 20 MB. Use audio you have permission to use.</p>
+          <div id="sample-preview" hidden>
+            <span id="sample-name"></span>
+            <button type="button" id="play-sample" class="small">Play input sample</button>
+          </div>
+          <label for="fit-kana">Transcript in Japanese kana</label>
+          <input id="fit-kana" type="text" lang="ja" maxlength="160" placeholder="さくらがさく、かぜがふく。" autocomplete="off" spellcheck="false">
+          <div class="fit-actions">
+            <button type="button" id="fit" class="primary" disabled>Create voice</button>
+          </div>
+          <p id="fit-status" class="status" role="status" aria-live="polite"></p>
+          <div id="fit-result" hidden>
+            <label class="check"><input type="checkbox" id="fitted-laws"> Use the rules discovered from this audio</label>
+            <p class="help">By default, your fitted voice uses the standard rules, which usually preserve its pitch more closely. Check this option to hear the experimental rules discovered from your clip.</p>
+            <div class="fit-actions">
+              <button type="button" id="speak-custom" class="primary">Speak with my voice</button>
+              <button type="button" id="download-voice">Download voice JSON</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div><strong>Genesis</strong> · <a href="./LICENSE">MIT License</a> · Copyright © 2026 poidowl</div>
+      <div><a href="https://github.com/poidowl/genesis">github.com/poidowl/genesis</a> · <a href="https://github.com/poidowl/genesis/tree/11e7916449eacef1260f5d330e35972ba511b414">v2.8.0 · 11e7916</a></div>
+    </footer>
+  </div>
+  <noscript><p class="noscript">This demo needs JavaScript to synthesize speech in your browser.</p></noscript>
+</body>
+</html>
