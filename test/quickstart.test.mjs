@@ -170,10 +170,23 @@ test("4. Multi-WAV progressive fit extracts privacy-audited VesselOp, VoiceLaws,
     assert.equal(refined.voiceLawsAudit.ok, true);
     assert.ok(vesselDistance(fitted.vessel, refined.vessel).total < 2.5);
 
-    const replay = speakGenesis("こんにちは", { voiceLaws: refined.voiceLaws, lawBook: fitted.lawBook });
+    const replay = speakGenesis("このこえわ、きそくひょうおもとに、はっせいされています？", {
+      voiceLaws: fitted.voiceLaws,
+      vessel: fitted.vessel,
+      lawBook: fitted.lawBook,
+    });
     assert.equal(replay.renderer, "fs01");
     assert.ok(replay.wav.length > 12000);
     assert.equal(replay.metrics.mimiSolo, 0);
+    const buf = Buffer.from(replay.fs01Bytes.buffer, replay.fs01Bytes.byteOffset, replay.fs01Bytes.byteLength);
+    const f0s = [];
+    for (let r = 0; r < (buf.length - 16) / 132; r++) {
+      const f0 = buf.readUInt16LE(16 + r * 132) / 4.0;
+      if (f0 >= 50 && buf[16 + r * 132 + 2] > 20 && buf[16 + r * 132 + 4] < 210) f0s.push(f0);
+    }
+    const spanSt = 12 * Math.log2(Math.max(...f0s) / Math.min(...f0s));
+    assert.ok(Math.min(...f0s) >= 220 && Math.max(...f0s) <= 430, "Expected suzume_bright register");
+    assert.ok(spanSt >= 3.0, "Expected fitted LawBook F0 span >= 3.0 st, got " + spanSt.toFixed(2));
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
@@ -437,7 +450,7 @@ test("10. Two-tier GVOX single-QR voice genome (<= 2953 B) & GBC register byteco
   assert.ok(gbc.final.holdoutLoss < gbc.baseline.holdoutLoss * 0.72);
 });
 
-test("11. 2.8.1-operators: Lie algebra g_vessel, lossless VesselFlowOp AST, Z^7 units, Union-Find EGraph, interval-dual prover, and closed-loop ODE dual gradients", () => {
+test("11. 2.8.2-operators: Lie algebra g_vessel, lossless VesselFlowOp AST, Z^7 units, Union-Find EGraph, multivariable Clarke interval-dual prover, and closed-loop ODE dual gradients", () => {
   for (const v of [loadDefaultVessel(), ...Object.values(BUILT_IN_VESSELS)]) {
     const roundtrip = VesselTangent.log(v).exp(v.name);
     assert.ok(vesselDistance(v, roundtrip).total < 1e-10);
@@ -503,6 +516,19 @@ test("11. 2.8.1-operators: Lie algebra g_vessel, lossless VesselFlowOp AST, Z^7 
   assert.equal(osc.proofStatus, "proved");
   assert.equal(osc.monotonicity, "non_monotone");
   assert.ok(Math.abs(osc.lipschitzConstant - 16 * Math.PI) < 0.05);
+
+  const bellDec = proveOperatorAxioms({ id: "b_dec", expr: "bell(0, x, 1)", varName: "x", domainMin: 0.5, domainMax: 2 });
+  assert.equal(bellDec.proofStatus, "proved");
+  assert.equal(bellDec.monotonicity, "non_increasing");
+  const bellArch = proveOperatorAxioms({ id: "b_arch", expr: "bell(0, x, 1)", varName: "x", domainMin: -2, domainMax: 2 });
+  assert.equal(bellArch.proofStatus, "proved");
+  assert.equal(bellArch.monotonicity, "non_monotone");
+  const clampLo = proveOperatorAxioms({ id: "c_lo", expr: "clamp(-10, -3 * x, 20)", varName: "x", domainMin: 0, domainMax: 1 });
+  assert.equal(clampLo.proofStatus, "proved");
+  assert.equal(clampLo.monotonicity, "non_increasing");
+  const clampHi = proveOperatorAxioms({ id: "c_hi", expr: "clamp(10, -20, -3 * x)", varName: "x", domainMin: 0, domainMax: 1 });
+  assert.equal(clampHi.proofStatus, "proved");
+  assert.equal(clampHi.monotonicity, "non_increasing");
 
   const prog = createGbcProgram({
     id: "gbc_v2_dual_check",
