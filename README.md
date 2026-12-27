@@ -1,5 +1,7 @@
 # Genesis
 
+**[Try the live Genesis demo / ブラウザでデモを試す](https://poidowl.github.io/genesis/demo/)**
+
 **二段構え（Bloody Genesis `2.8.2-operators`）: 読める純 JS フロントドア × 代数鍛造所（厳密 `Z^7` 次元型検査・Union-Find E-Graph・多引数連鎖律区間双対公理証明） × リー代数 `VesselFlow` × `GVOX` 単一 QR 声ゲノム × `GBC v2` 閉ループ双対勾配バイトコード VM × ネイティブ `Blood v0.0.23` 音声逆変換＆本番直結 5 モデル有界網羅モデル検査**
 
 ダウンロードして **1 コマンド打つだけ**で、純合成 96 文（**524.25 秒・人間録音 0 秒**）の倍音/息 2 系統分離から蒸留した本物の `{ U, A, P }` 規則表が、純 JS の **`FS01 (132 B/10ms) + Sparkless v2`**（既定ボイス **`orphan`**・48 kHz）で即座に鳴ります。
