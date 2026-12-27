@@ -1,0 +1,50 @@
+{
+  "schema": "genesis.vessel.v1",
+  "name": "orphan",
+  "description": "Orphan — full-discharge distilled FS01 + Sparkless base vessel (0 B human recordings, 0 B WASM)",
+  "S": {
+    "lambda": 1.17787,
+    "dAlpha": 0.25019,
+    "c0": 0,
+    "cavityCos": [
+      0.0424,
+      0.4681,
+      1.404,
+      -0.7462
+    ],
+    "cavitySin": [
+      -0.1018,
+      -1.1223,
+      0.2992,
+      1.0367
+    ],
+    "sigmaScale": [
+      0.45,
+      0.6027,
+      1.3317,
+      0.9698,
+      0.9536
+    ],
+    "depthScale": 1
+  },
+  "P": {
+    "pitchRangeScale": 0.9456,
+    "pitchMeanSt": 3.4765,
+    "slopeSt": 0.4019,
+    "bowSt": -0.5565,
+    "endingSt": -0.123,
+    "levelShiftDb": 0,
+    "endingFeatherDb": 2.1145
+  },
+  "U": {
+    "logSpeed": 0.14551,
+    "vowelTilt": 0.45,
+    "pauseScale": -0.0133,
+    "finalLengthening": -0.05711
+  },
+  "A": {
+    "coarticulationLogit": -0.58298,
+    "releaseGainDb": -3.5,
+    "endingBreathLogit": 0
+  }
+}
