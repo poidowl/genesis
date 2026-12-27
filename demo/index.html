@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-IMINuAJQ8uyAvUpv/97A1GjhB6OKRvl+87J81GVOH1I=' 'sha256-XMiuSfu+sToKwEJ37c17T9RwGRpDzNXtxeZZ9LyPRg8=' 'sha256-lhyaWXeS6yKrVmCZG6I03SXhkrzKelPLaoTnQX5xELE='; style-src 'sha256-cyClgoyQca0KM2fkLy6ItwMXjbGALLENamfeUCR3UPI='; img-src data:; worker-src blob:; media-src blob:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-IMINuAJQ8uyAvUpv/97A1GjhB6OKRvl+87J81GVOH1I=' 'sha256-XMiuSfu+sToKwEJ37c17T9RwGRpDzNXtxeZZ9LyPRg8=' 'sha256-wrUSZ8xTEvQrtRE5Doga8K1yModDoYjfMcdyzq1UV0U='; style-src 'sha256-h0fzrPgDvOWHsjDRUI+q+PPY3c32RzVBWO92EKxUDXI='; img-src data:; worker-src blob:; media-src blob:; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light">
 <title>Genesis Demo · Kawaii voice studio</title>
@@ -399,16 +399,20 @@ window.addEventListener("hashchange", openJapaneseSection);
   .room {display:grid;grid-template-columns:32% minmax(0,1fr);flex:0 0 100%;width:100%;min-width:0;align-items:stretch;gap:0;margin:0}
   #back {padding:0}
   .panel {padding:4px 9px 6px 22px;min-width:0;display:flex;flex-direction:column;justify-content:center}
-  .art {min-height:284px;touch-action:pan-y pinch-zoom;cursor:grab;user-select:none;align-content:center;align-items:center;gap:2px}
-  .art:active {cursor:grabbing}
+  .art {min-height:284px;touch-action:pan-y pinch-zoom;user-select:none;align-content:center;align-items:center;gap:2px}
   .art svg {max-width:260px;max-height:232px;width:100%;height:auto;overflow:visible}
   .art>* {pointer-events:none}
+  .art.learner .micPose,.art.speaker .tapePose {display:none}
+  @media (prefers-reduced-motion:no-preference) {
+    .art.learner .tapePose,.art.speaker .micPose {animation:poseIn .18s ease-out}
+    @keyframes poseIn {from {opacity:.55;transform:translateY(4px) scale(.97)}}
+  }
   .art.learner {background:linear-gradient(#fff5 1px,transparent 1px) center/26px 26px,linear-gradient(90deg,#fff5 1px,transparent 1px) center/26px 26px,linear-gradient(132deg,#dcffec,#c3f0ef 50%,#d6e2ff)}
   .bubble {background:#fffefa;position:relative;max-width:92%;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;padding:5px 17px;border-radius:20px 20px 20px 4px;font-size:15px;font-weight:760;color:#76336a;box-shadow:0 3px #cf619835;min-height:32px;text-align:center;min-width:98px}
   .learner .bubble {color:#176b69;box-shadow:0 3px #51a08840}
   .makingSound .bubble {font:700 15px/22px ui-monospace,monospace}
-  .speaking #lab-mouth, .playing.previewSource #lab-mouth-open {display:none}
-  .speaking #lab-mouth-open,.playing.previewSource #lab-mouth {display:block}
+  .speaking #lab-mouth {display:none}
+  .speaking #lab-mouth-open {display:block}
   #lab-bunny {transform-origin:150px 245px}
   #lab-eyes {transform-origin:150px 149px}
   #lab-reel-l,#lab-reel-r {transform-box:fill-box;transform-origin:center}
@@ -908,7 +912,51 @@ window.addEventListener("hashchange", openJapaneseSection);
         <div id="front" class="room">
           <div class="art learner" aria-hidden="true">
             <span class="bubble" id="sayBubble"></span>
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 280" aria-hidden="true">
+      <svg class="micPose" viewBox="0 0 300 280">
+        <defs>
+          <path id="star" d="M0-15Q1-2 12 0 1 2 0 15-1 2-12 0-1-2 0-15Z"/>
+          <linearGradient id="cream" x2="0" y2="1">
+            <stop stop-color="#fffdf4"/><stop offset="1" stop-color="#fff2e6"/>
+          </linearGradient>
+        </defs>
+        <g fill="#fff"><use href="#star" x="47" y="107"/><use href="#star" transform="translate(243 71) scale(.75)"/><use href="#star" x="250" y="218"/></g>
+        <g fill="#ffbd45" stroke="#ee8b40" stroke-width="1.5" stroke-linejoin="round">
+          <use href="#star" x="65" y="57"/><use href="#star" transform="translate(44 221) scale(.8)"/>
+          <use href="#star" transform="translate(256 148) scale(.7)"/>
+        </g>
+        <g id="notes" fill="#8865d3">
+          <g transform="translate(245 114) rotate(15)"><ellipse rx="8" ry="6"/><path d="M4 1v-24l16 4v7L8-16V1Z"/></g>
+          <g transform="translate(32 174) rotate(-14) scale(.8)"><ellipse rx="8" ry="6"/><ellipse cx="19" cy="-5" rx="8" ry="6"/><path d="M4 1v-26l20-4v24h-4v-17L8-20V1Z"/></g>
+          <path d="M146 50C131 36 147 27 153 39 162 27 175 39 153 56Z" fill="#fa7299"/>
+        </g>
+        <ellipse cx="151" cy="246" rx="91" ry="10" fill="#b076ac" opacity=".23"/>
+        <g id="bunny" stroke="#543752" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
+
+          <path fill="url(#cream)" d="M104 109C65 25 112-21 135 97Q150 94 165 97C184-22 237 27 196 109Q233 130 233 177C233 245 67 245 67 177Q67 130 104 109Z"/>
+          <path fill="#ffb5c2" stroke="none" d="M113 97C86 22 115 29 125 94ZM175 93C186 27 214 23 187 97Z"/>
+          <path d="M115 230Q150 224 185 230L180 245H120Z" fill="#b49bf5"/>
+          <path d="M123 230L145 238L124 247Z M177 230L155 238L176 247Z" fill="#fb7aaa"/>
+          <circle cx="150" cy="239" r="8" fill="#ffdb7f"/>
+          <g fill="#ffafbc" stroke="none"><ellipse cx="103" cy="188" rx="14" ry="9"/><ellipse cx="197" cy="188" rx="14" ry="9"/></g>
+          <g id="eyes" fill="#49304a" stroke="none">
+            <ellipse cx="116" cy="169" rx="8" ry="11"/><ellipse cx="184" cy="169" rx="8" ry="11"/>
+            <g fill="#fff"><circle cx="118" cy="165" r="3"/><circle cx="186" cy="165" r="3"/></g>
+          </g>
+          <path id="mouth" fill="none" d="M138 180Q144 190 150 181 156 190 162 180"/>
+          <ellipse id="mouth-open" cx="150" cy="187" rx="10" ry="11" fill="#f77f9c"/>
+<g id="mic" transform="translate(213 193) rotate(21)">
+            <rect x="-9" y="3" width="18" height="59" rx="8" fill="#8d6dde"/>
+            <rect x="-4" y="25" width="8" height="11" rx="4" fill="#fee39a" stroke-width="2"/>
+            <rect x="-20" y="-23" width="40" height="42" rx="19" fill="#c4b0ff"/>
+            <path d="M-12-9H11M-12-2H11M-12 5H11" stroke="#7a53bb" stroke-width="2"/>
+            <path d="M-17 11Q0 22 17 11" fill="none" stroke="#fff4ce" stroke-width="3"/>
+            <path d="M-8-17l-4 3" stroke="#fff" stroke-width="3"/>
+          </g>
+          <path d="M195 108l8 8 12-2-5 11 6 10-12-1-7 9-3-12-11-4 10-6Z" fill="#ffda66" stroke-width="3"/>
+          <path d="M89 246C71 245 74 215 98 215S127 246 109 246Z M213 241C230 240 225 211 206 211S180 237 193 241Z" fill="#fff9f0"/>
+        </g>
+      </svg>
+            <svg class="tapePose" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 280" aria-hidden="true">
   <defs>
     <linearGradient id="lab-cream" x2="0" y2="1">
       <stop stop-color="#fffdf4"/><stop offset="1" stop-color="#fff2e6"/>
@@ -15608,20 +15656,28 @@ const oldJapanese = {
     media.pause();
     URL.revokeObjectURL(url);
     button.classList.remove("audition");
-    $(".player").classList.remove("playing","speaking","previewSource");
+    $(".player").classList.remove("playing","speaking");
     $("#exampleRule").textContent="";
     $("#halt").hidden=true;
     light(null); sayEvent(null);
     idle();
+  }
+  // Keep the last pose across pauses, rests, redraws and the end of a clip.
+  // Feedback from editing the voice stays with the cassette, even when spoken.
+  function showBunny(pose) {
+    const art=$("#front .art");
+    art.classList.toggle("learner",pose==="learner");
+    art.classList.toggle("speaker",pose==="speaker");
   }
   function audition(clip,button,label,cell) {
     if (preview?.button===button) return stopPreview();
     stop();
     const url=URL.createObjectURL(new Blob([clip.wav],{type:"audio/wav"}));
     const media=new Audio(url);
+    showBunny(button.id==="reply"?"learner":"speaker");
     const task=preview={media,url,button,label,cell};
     identifyAudio();
-    $(".player").classList.toggle("previewSource",button.classList.contains("playSample"));
+
     $("#halt").hidden=false;
     button.classList.add("audition");
     $(".player").classList.add("playing");
@@ -15806,6 +15862,7 @@ function showTalk(){
  el.textContent=gt(ja,en);
 }
 function react(event){
+ showBunny("learner");
  stop();clearFlash();
  lastTalk=event;showTalk();
  if(event.blocked){
@@ -16279,6 +16336,7 @@ function updateRecipe(){
       undo.type = "button";
       undo.onclick = () => {
         delete overrides[key];
+        showBunny("learner");
         render();
       };
       if (overrides[key]) form.append(undo);
@@ -16292,7 +16350,8 @@ function updateRecipe(){
         }
         const previous = overrides[key];
         overrides[key] = pronunciation;
-        if (!render(true)) {
+        if (render(true)) showBunny("learner");
+        else {
           if (previous) overrides[key] = previous;
           else delete overrides[key];
           input.focus();
@@ -16342,11 +16401,12 @@ function updateRecipe(){
     moveTo(position, paused);
   }
 
-  function start() {
+  function start(pose="speaker") {
     if (pending) render();
     if (!result || audio || loadingMix) return;
     stopPreview();
     if (offset >= total) offset = 0;
+    showBunny(pose);
     const media = audio = new Audio(result.url);
     media.currentTime = offset;
     const fail = () => {
@@ -16628,7 +16688,7 @@ function updateRecipe(){
     pairControls();
     schedule();
   };
-  slider.oninput = () => { tune(); schedule(); };
+  slider.oninput = () => { showBunny("learner"); tune(); schedule(); };
   slider.onchange = () => { if (pending) render(); };
   play.onclick = () => audio ? stop(true) : start();
   seek.oninput = () => {
@@ -16651,6 +16711,7 @@ function updateRecipe(){
   };
 
   $("#reset").onclick = () => {
+    showBunny("learner");
     resetEdits(); setVoice("kawaii");
     Object.assign(drafts, examples);
     delete stories.en;delete stories.ja;story=null;
@@ -16693,6 +16754,7 @@ function updateRecipe(){
     $("#voiceDoc").textContent = JSON.stringify(doc, null, 2);
     for (const [id,section,key] of fields) $("#" + id).value = doc[section][key];
     if (resetAmount) { slider.value = slider.defaultValue; tune(); }
+    showBunny("learner");
     setVoice("personal");
     render();
     report(japanese ? "マイボイスを選びました。上の「再生」で聴けます。" : message + " My voice selected. Press Play above to listen.");
@@ -16753,6 +16815,8 @@ function updateRecipe(){
     const file = input.files[0];
     input.value = "";
     if (!file || job) return;
+    stop();
+    showBunny("learner");
     const task = job = {};
     const load = input.id === "loadVoice", blend = input.id === "blendWav";
     $("#studio").setAttribute("aria-busy", "true");
@@ -17015,7 +17079,7 @@ function showRules(){
     button.onclick=()=>{
      const prior={...edits};
      if(!change)delete edits[k];else edits[k]=change;
-     if(render(true)){start();$('#rControls').children[i]?.querySelectorAll('button')[sign>0?1:0]?.focus({preventScroll:true});}
+     if(render(true)){start("learner");$('#rControls').children[i]?.querySelectorAll('button')[sign>0?1:0]?.focus({preventScroll:true});}
      else edits=prior;
     };
    }
@@ -17029,7 +17093,7 @@ function showRules(){
  $("#rUndo").textContent=gt('手で変えた分を戻す','Undo manual edits');
  $("#rDiff").textContent=mixDoc&&prev?gt("左は「"+baseTitle()+"だけ」、右は現在の調整値。","Left is "+baseTitle()+" solo. Right shows the mix controls."):"";
 }
-$("#rUndo").onclick=()=>{resetEdits();if(render())start()};
+$("#rUndo").onclick=()=>{resetEdits();if(render())start("learner")};
 $("#rTry").onclick=()=>$("#carry").click();
 
   setVoice("kawaii");setupDeck();
