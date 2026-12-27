@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-IMINuAJQ8uyAvUpv/97A1GjhB6OKRvl+87J81GVOH1I=' 'sha256-8P4j/JtQFsnnQ1CCRHo1UOjJFjXeTvK6OBNE+kuzr6U=' 'sha256-XMiuSfu+sToKwEJ37c17T9RwGRpDzNXtxeZZ9LyPRg8=' 'sha256-wFHdt0VnljJ4rQnzuVSpAWvBR+GP406kWgqbxYhx8UU=' 'sha256-vvQEaax/Crj3Djw4VQKBguVirxxtb8loiVlFavfJeRA='; style-src 'sha256-FE5qZZlLlBHu63J6gjWOvGIoPcQo4pEJj78JOW0oPc8='; img-src data:; worker-src blob:; media-src blob:; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-IMINuAJQ8uyAvUpv/97A1GjhB6OKRvl+87J81GVOH1I=' 'sha256-8P4j/JtQFsnnQ1CCRHo1UOjJFjXeTvK6OBNE+kuzr6U=' 'sha256-qCFhRrGvMQxN/G21SVY4STR/smsoiVSqyoajsk1SjWk=' 'sha256-yyYzOe/Ym/3rWLUrWx7eeGCdE5+VZL2JRtUy6GxW+oM=' 'sha256-/mNjQwSqhSOPzTF0KXVmVgFPKvD6lqkoRE35uSkf0jw='; style-src 'sha256-FE5qZZlLlBHu63J6gjWOvGIoPcQo4pEJj78JOW0oPc8='; img-src data:; worker-src blob:; media-src blob:; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light">
 <title>Genesis Demo · Kawaii voice studio</title>
@@ -5373,7 +5373,7 @@ function phoneClock(limit = 6000) {
   function append(event, hops) {
     if (!Number.isSafeInteger(hops) || hops <= 0) throw Error("Invalid phone duration");
     if (hops > limit - now) throw Error(limit === 3000
-      ? "30秒以内に収まるように読みを短くしてください"
+      ? "60秒以内に収まるように読みを短くしてください"
       : "Split text into phrases under " + limit / 100 + " seconds");
     events.push({ ...event, lo: now, hi: now + hops });
     now += hops;
@@ -8258,7 +8258,7 @@ function direct(s, model, units, mask = "UP", memoryOnly = false, params = {}) {
       hops = Math.max(2, Math.round(wanted));
       if (hops === 2 && wanted < 1.5) limits.push({ phone: events.length, requested: wanted, actual: hops });
     }
-    if (now + hops > 3000) throw Error("調整後の声が30秒を超えます。台詞を短くしてください");
+    if (now + hops > 3000) throw Error("調整後の声が60秒を超えます。台詞を短くしてください");
     const e = { ...orig, lo: now, hi: now + hops, baseLo: lo, baseHi: hi };
     now = e.hi;
     if (group >= 0) {
@@ -12542,7 +12542,6 @@ function catalanToParts(text) {
 return {syllabifyCatalanWord,catalanToParts};
 })();
 modules["concepts/genesis/english/instrument.mjs"]=(()=>{
-const { realizePhones }=modules["concepts/akina/neon/algebra.mjs"];
 // General American targets in Hz, hand-set for a medium-length vocal tract.
 // First three resonances at the nucleus, then at the offglide if it moves.
 // These are acoustic design parameters, not segments of recorded speech.
@@ -12700,13 +12699,17 @@ function turbulence(f, p, voice, f2) {
 // A stop has one release row. Subsequent rows are either aspiration
 // through the next tract or sustained affrication. No following vowel
 // is inserted, even at a word or phrase boundary.
-function stop(p, n, i, event, prev, next, f) {
+function releaseAt(p,n,event,prev,next) {
   const affricate = p === "CH" || p === "JH";
   const voice = voiced.has(p);
   const aspirate = !voice && !event.isCoda && prev?.phone !== "S" && !rest(next);
   const tail = affricate ? Math.round((voice ? 0.59 : 0.57) * n)
     : aspirate ? Math.min(4, Math.round(0.42 * n)) : 1;
-  const release = Math.max(0, n - 1 - Math.max(1, tail));
+  return {release:Math.max(0,n-1-Math.max(1,tail)),aspirate};
+}
+function stop(p,n,i,event,prev,next,f) {
+  const {release,aspirate}=releaseAt(p,n,event,prev,next);
+  const affricate=p==="CH"||p==="JH", voice=voiced.has(p);
   if (i < release) {
     const level = voice ? -36 - 13 * i / release : -76;
     return { level, ap: voice ? periodic : unvoiced, power: x => peak(x, 180, 130) ** 2 };
@@ -12766,15 +12769,9 @@ function excitation(event, prev, next, i, n, f) {
   return { level, ap: periodic, nose, power: x => oral(x, f, false, nose, p === "L") };
 }
 
-/**
- * Lower contiguous half-open 10 ms phone spans to Genesis acoustic rows.
- * hz is the caller's complete clock, including during aperiodic excitation.
- * tract scales resonances (1 = nominal) without moving this clock.
- */
-function articulate(events, { tract = 1, coupling = 1 } = {}) {
-  if (!Number.isFinite(tract) || tract < 0.75 || tract > 1.3)
-    throw RangeError("Expected a tract scale between 0.75 and 1.3");
-  return realizePhones(events, rest, (event, { prev, next }) => {
+// Populate one isolated English target. No sequence, clock or output stage.
+function referencePhone(event) {
+    const tract=1,coupling=1,prev={phone:"AH",wordIndex:0},next={phone:"AH",wordIndex:0};
     const frames = [];
     const { phone: p, lo, hi, hz, db = 0 } = event;
     const n = hi - lo;
@@ -12786,11 +12783,7 @@ function articulate(events, { tract = 1, coupling = 1 } = {}) {
       const age = i + 0.5, left = n - age;
       const f = trajectory(event, prev, next, age, left, age / n, coupling);
       const { level, ap, power, nose = 0 } = excitation(event, prev, next, i, n, f);
-      const attack = rest(prev) ? 27 * ease(1 - age / 2.1) : 0;
-      // Preserve the single release on the penultimate row of a final
-      // stop. Sparkless windows already overlap by one row.
-      const fade = stops.has(p) ? 1.5 : 3.3;
-      const decay = rest(next) ? 35 * ease(1 - left / fade) : 0;
+    const attack=0,decay=0;
       // 129 bins of log power, 5 aperiodicity amplitudes, 6 tract
       // descriptors and target RMS dB. FS01 normalizes the spectrum.
       const row = Array.from({ length: 129 }, (_, j) =>
@@ -12800,11 +12793,9 @@ function articulate(events, { tract = 1, coupling = 1 } = {}) {
         Math.min(1, f[1] / 2750), level + db - attack - decay);
       frames.push({ row, hz: hz[i] });
     }
-    return { frames };
-  });
+    return {frames,release:stops.has(p)?releaseAt(p,n,event,prev,next).release:null};
 }
-
-return {articulate, targets:{...vowels,...consonants}};
+return {referencePhone, targets:{...vowels,...consonants}};
 })();
 modules["concepts/genesis/english/lexicon.mjs"]=(()=>{
 // Hand-written General American vocabulary. The first column
@@ -14741,7 +14732,6 @@ function planBreaks(words, lengths) {
 return {planBreaks};
 })();
 modules["concepts/genesis/english/prosody.mjs"]=(()=>{
-const { phoneClock }=modules["concepts/akina/neon/algebra.mjs"];
 // General American timing and intonation. Durations are authored hypotheses
 // in 10 ms FS01 rows. No silent vowel may be inferred between consonants.
 const { readEnglish }=modules["concepts/genesis/english/words.mjs"];
@@ -14804,67 +14794,32 @@ function length(parts, index, reduced, final) {
   return n;
 }
 
-function planEnglish(text, options = {}) {
-  const { speed = 1, pitch = 165, range = 1 } = options;
-  if (typeof text !== "string" || !text.trim() || text.length > 1500)
-    throw Error("Expected 1–1500 characters of English");
-  for (const [key,v,lo,hi] of [["pitch",pitch,70,520],["speed",speed,0.6,1.65],["range",range,0,1.6]])
-    if (!Number.isFinite(v) || v < lo || v > hi) throw RangeError(key + " outside " + lo + "–" + hi);
-  const words = readEnglish(text, options);
-  if (!words.length) throw Error("No English words");
-  const d = delivery(words,options);
-  const parts = words.map(w=>syllabify(w.phones));
-  const neutralMs = parts.map((pp,i)=>{
-    const reduced = !words[i].after && weak.has(words[i].word.toLowerCase());
-    return pp.reduce((ms,_,j)=>ms+10*Math.round(length(pp,j,reduced,false)),0);
-  });
-  const pauses = d.phrasing==="auto" ? planBreaks(words,neutralMs) : new Map();
-  for (const [index,pause] of d.manual) pauses.set(index,pause);
-  const clock = phoneClock(), { events, append } = clock, phrases = [];
-  let begin = 0;
-  function silence(n) { append({phone:"SIL",wordIndex:-1},n); begin=events.length; }
-  silence(8);
-  for (const [wordIndex,w] of words.entries()) {
-    const pause=pauses.get(wordIndex);
-    const last=wordIndex===words.length-1;
-    const final=Boolean(w.after || pause || last);
-    const pp=parts[wordIndex];
-    const highlight = d.marked.has(wordIndex) ? nucleus(pp) : null;
-    if (d.marked.has(wordIndex) && !highlight) throw Error("Focus word has no vowel");
-    const reduced = !highlight && !final && weak.has(w.word.toLowerCase());
-    w.lo = clock.hops;
-    if (highlight) w.focus=true;
-    for (const [i,p] of pp.entries()) {
-      const emphasis=p===highlight;
-      const duration=length(pp,i,reduced,final)*timing(p,emphasis,reduced,final,d);
-      const n = Math.max(3, Math.round(duration/speed));
-      const gain=(p.stress===1 ? 1 : p.stress===2 ? 0 : -2.8) - (reduced ? 2 : 0);
-      const db=p.stress===null ? 0 : emphasis ? 3.8+d.gain : gain+(p.stress && !reduced ? d.gain : 0);
-      append({...p,wordIndex,reduced,db,...(emphasis ? {emphasis:true} : {})},n);
+// The English reader owns lexical stress, weak forms, spelling overrides,
+// syllabification and punctuation. It assigns no frames or voice identity.
+function englishParts(text,dictionary) {
+  const edited=new Set(dictionary.keys());
+  const words=readEnglish(text,{dictionary,edited});
+  if(!words.length)throw Error("No English words");
+  const d=delivery(words,{style:"conversational"});
+  const parts=words.map(w=>syllabify(w.phones)), groups=[];
+  let run=[];
+  for(const [wordIndex,w] of words.entries()){
+    const pp=parts[wordIndex], final=!!w.after||wordIndex===words.length-1;
+    const highlight=d.marked.has(wordIndex)?nucleus(pp):null;
+    const reduced=!highlight&&!final&&weak.has(w.word.toLowerCase());
+    const source=edited.has(w.word.toLowerCase().replaceAll("’","'"))?"edited":w.source;
+    for(const [phoneIndex,p] of pp.entries()){
+      const emphasis=highlight===p;
+      const lengthRatio=length(pp,phoneIndex,reduced,final)*timing(p,emphasis,reduced,final,d)/ticks[p.phone];
+      const gain=(p.stress===1?1:p.stress===2?0:-2.8)-(reduced?2:0);
+      const db=p.stress==null?0:emphasis?3.8+d.gain:gain+(p.stress&&!reduced?d.gain:0);
+      run.push({...p,word:w.word,wordIndex,phoneIndex,source,reduced,lengthRatio,db});
     }
-    // Mark adjacent stressed words when the first ends in an open
-    // syllable. Preserve this shared intonation while planning the phones.
-    const following = parts[wordIndex+1];
-    if (!final && !reduced && pp.at(-1).stress && following?.[0].stress===null &&
-        following.find(p=>p.stress!=null)?.stress===1) events.at(-1).separate = true;
-    w.hi = clock.hops;
-    if (final) {
-      const phrase=events.slice(begin);
-      const kind=terminal(d,w.after,last,pause && !w.after);
-      intonate(phrase,kind,pitch,range,d);
-      // Explicit pauses are wall-clock values. Automatic and punctuation
-      // pauses follow delivery and rate. The 140 ms tail is render padding.
-      const gap=last ? 14 : d.manual.has(wordIndex) ? pause.ms/10 :
-        Math.max(1,Math.round((pause ? pause.ms/10 : breaks[w.after] ?? 16)*d.pause/speed));
-      phrases.push({first:phrase[0].wordIndex,last:wordIndex,ending:kind,
-        pauseMs:last ? 0 : gap*10,reason:last ? "end" : pause?.reason ?? "punctuation"});
-      silence(gap);
-    }
+    if(final){groups.push({run,bound:w.after});run=[];}
   }
-  return {words, events, phrases, style:d.style};
+  return groups;
 }
-
-return {planEnglish,ticks};
+return {englishParts,ticks};
 })();
 modules["concepts/genesis/english/settings.mjs"]=(()=>{
 const preset = {"schema":"genesis.vessel.v1","name":"kawaii","description":"A hand-shaped, bright, short-tract instrument. No recording or fitted voice table.","S":{"lambda":1.113,"dAlpha":-0.12,"c0":0,"cavityCos":[0.16,-0.28,0.52,-0.1],"cavitySin":[-0.18,0.32,0.08,-0.14],"sigmaScale":[1,1,1.06,1.07,1.13],"depthScale":0.94},"P":{"pitchRangeScale":1.08,"pitchMeanSt":3.35,"slopeSt":-0.24,"bowSt":0.76,"endingSt":0.64,"levelShiftDb":0,"endingFeatherDb":-1.3},"U":{"logSpeed":0.045,"vowelTilt":0.02,"pauseScale":-0.16,"finalLengthening":0.04},"A":{"coarticulationLogit":0.16,"releaseGainDb":-0.38,"endingBreathLogit":0.32}};
@@ -14880,16 +14835,15 @@ return {preset,voices,controls};
 modules["concepts/genesis/english/speak.mjs"]=(()=>{
 // AKINA clocks both languages. One score, one Vessel, one FS01 render.
 
-const { encodeWav }=modules["src/wav.mjs"];
-const { FrameOp, REF_F0_HZ, toGenesisFrame }=modules["concepts/genesis/operators/algebra.mjs"];
+const { VACUUM, FrameOp, REF_F0_HZ, toGenesisFrame }=modules["concepts/genesis/operators/algebra.mjs"];
 const { VesselOp }=modules["concepts/genesis/operators/vessel.mjs"];
 const { TrajectoryOp }=modules["concepts/genesis/operators/utterance.mjs"];
 
 const { compileSpeech }=modules["concepts/akina/neon/score.mjs"];
 const { spanishToParts }=modules["concepts/genesis/kokoro/spanish-phones.mjs"];
 const { catalanToParts }=modules["concepts/genesis/kokoro/catalan-phones.mjs"];
-const { articulate }=modules["concepts/genesis/english/instrument.mjs"];
-const { planEnglish }=modules["concepts/genesis/english/prosody.mjs"];
+const {referencePhone}=modules["concepts/genesis/english/instrument.mjs"];
+const {englishParts}=modules["concepts/genesis/english/prosody.mjs"];
 const { parseCMU }=modules["concepts/genesis/english/words.mjs"];
 const { controls, preset, voices }=modules["concepts/genesis/english/settings.mjs"];
 
@@ -14917,61 +14871,6 @@ function voiceAt(doc, amount) {
 const role = e => e.stress != null ? "nucleus" :
   ["Y","R","L","W","N","M","NG"].includes(e.phone) ? "sonorant" : "obstruent";
 
-// Condition acoustic targets on neighboring phones before retiming them.
-function junction(events, i) {
-  const e=events[i], before=events[i-1], after=events[i+1];
-  // Distinguish FOOT from GOOSE before dark /l/ without inserting a vowel.
-  const c=rule.footBeforeDarkL;
-  if(e.phone==="UH" && after?.phone==="L" && after.isCoda && after.wordIndex===e.wordIndex)
-    return {targetHz:c.vowelHz, cue:"UH before dark L"};
-  if(e.phone==="L" && e.isCoda && before?.phone==="UH" && before.wordIndex===e.wordIndex)
-    return {targetHz:c.lateralHz, extraHops:c.lateralExtraHops, cue:"dark L after UH"};
-  // Allow a gradual weak-vowel attack after the nasal + stop sequence.
-  // Preserve the nucleus and the one release of /k/. Do not cross rests.
-  const nasal=events[i-2];
-  if(e.stress===0 && before?.isCoda && before.phone==="K" && nasal?.phone==="NG" &&
-     nasal.wordIndex===before.wordIndex && e.wordIndex!==before.wordIndex) {
-    const {riseHops,onsetAttenuationDb}=rule.weakAfterNgK;
-    return {extraHops:riseHops,riseHops,onsetAttenuationDb,cue:"NG K into weak vowel"};
-  }
-  return {};
-}
-
-function cueTrace(e) {
-  const detail = e.riseHops ? "rise from −"+e.onsetAttenuationDb+" dB" : e.targetHz.join("/")+" Hz";
-  return e.cue+" · "+detail+(e.extraHops?" · +"+10*e.extraHops+" ms":"");
-}
-
-// Stretch the phone spans before articulation, so releases and transitions are
-// generated once at their new times. Silence stays silence, never a dummy vowel.
-function timed(events, v) {
-  let lo=0;
-  const final=new Set();
-  for(let i=events.length-1, seen=false; i>=0; --i) {
-    if(events[i].phone==="SIL") seen=false;
-    else if(!seen && events[i].stress!=null) { final.add(i); seen=true; }
-  }
-  return events.flatMap((e,i)=>{
-    const pause=e.phone==="SIL", n=e.hi-e.lo;
-    const scale=v.durationScale({role:role(e),isFinalNucleus:final.has(i),
-      isPause:pause,isEdgePad:i===0||i===events.length-1});
-    const shape=junction(events,i);
-    const len=(shape.extraHops??0)+Math.max(pause?1:e.stress!=null?rule.nucleusMinHops:rule.consonantMinHops,Math.round(n*scale));
-    const hi=lo+len;
-    if(hi>rule.maxSeconds*100) throw Error("Try a shorter sentence under 60 seconds.");
-    const hz=pause?undefined:Array.from({length:len},(_,j)=>{
-      const t=clamp((j+.5)*n/len-.5,0,n-1), k=Math.floor(t);
-      return e.hz[k]+(e.hz[Math.min(k+1,n-1)]-e.hz[k])*(t-k);
-    });
-    const part={...e,...shape,lo,hi,hz};lo=hi;
-    if (!e.separate || !rule.stressedBoundaryHops) return [part];
-    // Treat this edge as a short rest for articulation. The next word
-    // keeps its existing intonation, but starts its own vessel envelope.
-    lo+=rule.stressedBoundaryHops;
-    return [part,{phone:"SIL",lo:hi,hi:lo,wordIndex:-1}];
-  });
-}
-
 // Map the 141 lanes to the existing FrameOp state. The aperiodicity lanes
 // are amplitudes, whereas the operator's sigma coordinates are power shares.
 function pour(fr,e,v,t) {
@@ -14991,59 +14890,77 @@ function pour(fr,e,v,t) {
   return out;
 }
 
-function english(text,v,options) {
-  const dictionary=new Map(options.dictionary), edits=new Set();
-  for (const [word,value] of Object.entries(options.overrides??{})) {
-    const key=word.toLowerCase().replaceAll("’","'");
-    if(!/^[a-z]+(?:'[a-z]+)*$/.test(key) || typeof value!=="string" ||
-      !/^[A-Za-z0-2 \t]+$/.test(value)||value.length>180)
-      throw Error("Use an English word and space-separated ARPAbet phones.");
-    const phones=parseCMU(key+" "+value.toUpperCase()).get(key);
-    if(!phones?.some(p=>/[012]$/.test(p))) throw Error("Add a vowel with stress, for example IY1.");
-    dictionary.set(key,phones);edits.add(key);
-  }
-  const plan=planEnglish(text,{pitch:controls.sourcePitchHz,style:controls.enStyle,...options,dictionary,edited:edits});
-  const events=timed(plan.events,v);
-  const frames=articulate(events,{coupling:1+0.25*Math.tanh(v.coarticulationLogit)});
-  let end=0;
-  for (let i=0;i<events.length;i=end) {
-    if(events[i].phone==="SIL"){end=i+1;continue}
-    end=i+1;
-    while(end<events.length && events[end].phone!=="SIL")end++;
-    const lo=events[i].lo, span=events[end-1].hi-lo;
-    for(let j=i;j<end;j++){
-      const e=events[j],w=plan.words[e.wordIndex];
-      e.word=w.word;
-      e.source=w.source==="cmu"&&edits.has(w.word.toLowerCase().replaceAll("’","'"))?"edited":w.source;
-      for(let k=e.lo;k<e.hi;k++) frames[k]=pour(frames[k],e,v,(k-lo+.5)/span);
-    }
-  }
-  return {frames,events};
-}
-
-function japanese(text,v) {
-  if(!/^[ぁ-ゖァ-ヶー、。!?！？ ,.・'’\s]+$/u.test(text)) throw Error("Use Japanese kana only, for example かわいい.");
-  const tr=TrajectoryOp.fromKana(text,{vessel:v,pitchHz:controls.sourcePitchHz});
-  if(tr.hops>rule.maxSeconds*100)throw Error("Use a shorter kana phrase.");
-  const {frames,events}=tr.toGenesisFrames();
-  return {frames,events:events.map(e=>({...e,phone:e.symbol==="_"?"SIL":e.symbol,
-    word:text,wordIndex:0,source:"kana",stress:null}))};
-}
-
-function romance(text, v, lang, read) {
+function romanceParts(text,lang){
   const str = text.normalize("NFC");
   const valid = lang === "es" ? /^[a-záéíóúüñ,.;:!?¿¡—–\s-]+$/iu :
     /^[a-zàèéíòóúïüçŀ·'’‘,.;:!?…()«»"—–\s-]+$/iu;
   if (str.length > 500 || !valid.test(str))
     throw Error("Use up to 500 letters and punctuation for " + lang + ". Spell out numbers.");
-  const tr = TrajectoryOp.fromPhoneParts(read(str), { vessel:v, pitchHz:controls.sourcePitchHz });
-  if (tr.hops > rule.maxSeconds*100) throw Error("Use a shorter phrase.");
-  const { frames, events } = tr.toGenesisFrames();
-  return { frames, events:events.map(e => ({ ...e, phone:e.symbol === "_" ? "SIL" : e.symbol,
-    word:text, wordIndex:0, source:lang+" approx" })) };
+  return (lang==="es"?spanishToParts:catalanToParts)(str);
 }
 
-return {english,japanese,firstLine,voiceAt,pour,compileSpeech,parseCMU,romance,spanishToParts,catalanToParts};
+// Materialise the hand-written gestures as ordinary U/A/P observations.
+// Only the rule data are cached. No text, phrase plan, waveform or voice
+// identity enters the calibration. The measured tables have the same shape.
+function instrumentRules() {
+  const { gestures, duration, ticks } = GenesisTable;
+  const A = {targets:{}, counts:{}, pairs:{}, effects:{}, stops:{}, edges:{}, memory:{}};
+  const U = {centres:{}, effects:{}, short:18, long:40, relativeTiming:1};
+  const pooled = [], rise = [];
+  for (let i=0;i<=12;i++) {
+    const t=i/12, p=1.6*Math.sin(Math.PI*Math.min(1,t*1.15))-2.2*t;
+    const level=1.4*Math.sin(Math.PI*t)-1.5*t;
+    pooled.push([p,level]);
+    rise.push([p+4.6*Math.max(0,(t-.68)/.32)**2,level]);
+  }
+  const P = {modes:{pooled:{knots:pooled}, rise:{knots:rise}},base:[0,0],inflections:{},stressGain:1};
+  const weights={u:{"*":[0]},p:{"*":[0,0,0],arch:[1.6,1.6,1.6],
+    phase:[-2.2,-2.2,-2.2],p1:[2.8,2.8,2.8],question1:[0,1.15,4.6]}};
+  for(const kind of ["vow","nasal","glide","stop","fric","silent","other"]) {
+    const carry=["vow","nasal","glide"].includes(kind);
+    A.memory[kind]={k:Array.from({length:7},(_,i)=>carry ? .52*Math.exp(-(.05+.15*i)*3.8):0)};
+  }
+  function add(key, n, rows) {
+    U.centres[key]=n;
+    A.targets[key]=Array.from({length:7},(_,j)=>rows[Math.floor((.05+.15*j)*rows.length)].slice());
+    A.counts[key]=1;
+    weights.u["phone"+key]=[Math.log(n)];
+  }
+  // Sample a gesture directly, before its neighbourhood, pitch or gain
+  // envelope. Preserve the stop's single release rather than averaging it.
+  for(const requested of Object.keys(gestures)) {
+    const n=duration(requested);
+    const tr=TrajectoryOp.fromPhoneParts([{run:[{requested}]}],{pitchHz:controls.sourcePitchHz});
+    const seg=tr._vesselPlan.items[1].segments[0];
+    const {states,releaseOffset:r}=seg.evalIntrinsic(20,null,seg.carryFn,VACUUM);
+    const rows=states.map(x=>toGenesisFrame(x).row);
+    add(requested,n,rows);
+    if(r!=null) {
+      const law=Array.from({length:7},(_,i)=>rows[Math.min(rows.length-1,r-2+i)].slice());
+      A.stops[requested]={to:20-r,n:1,law};
+    }
+  }
+  // Preserve ARPAbet, including schwa, diphthongs and dark L. Unlike
+  // the moraic N, the English nasal has an explicitly scoped key.
+  for (const [phone,n] of Object.entries(ticks)) {
+    const stressed=/^[AEIOU]/.test(phone);
+    for (const suffix of ["",...(stressed?["0"]:phone==="L"||phone==="P"?["-coda"]:[])]) {
+      const e={phone,lo:0,hi:n,hz:Array(n).fill(220),wordIndex:0,
+        stress:stressed?Number(suffix!=="0"):null,isCoda:suffix==="-coda"};
+      const {frames,release:r}=referencePhone(e);
+      const key="en:"+phone+suffix;
+      add(key,n,frames.map(f=>f.row));
+      if(r!=null){
+        A.stops[key]={to:n-r,n:1,law:Array.from({length:7},(_,i)=>
+          frames[Math.max(0,Math.min(n-1,r+i-2))].row.slice())};
+      }
+    }
+  }
+  const model={version:1,hop_ms:10,U,A,P,moraPlan:{version:1,weights}};
+  const unit={height:0,level:0,logLength:0,slope:0,bow:0,shortMs:U.short*10,longMs:U.long*10,phraseMs:1000};
+  return {model,unit,reference:VesselOp.neutral().toJSON()};
+}
+return {instrumentRules,englishParts,romanceParts,firstLine,voiceAt,pour,compileSpeech,parseCMU};
 
 })();
 modules["concepts/genesis/english/fit.mjs"]=(()=>{
@@ -15125,14 +15042,6 @@ GenesisEnglish.speechLines=modules["concepts/akina/neon/score.mjs"].speechLines;
 <script>
 (() => {
 "use strict";
-const byteLength = text => {
-  let n = 0;
-  for (const ch of text) {
-    const code = ch.codePointAt(0);
-    n += code < 128 ? 1 : code < 2048 ? 2 : code < 65536 ? 3 : 4;
-  }
-  return n;
-};
 const kana = (()=>{
 
 // MIT, poidowl/TTS-LABO Neon 32bb2e4. Import redirected to the tapped decoder.
@@ -15342,11 +15251,9 @@ function split(text, stationTargets) {
       i += m.k.length - 1;
       syms = m.syms;
       if (syms.length === 3 && syms[1] === "y") {
-        // With an explicit station reading, a missing palatal must not
-        // silently fall back to its plain consonant. Retain a measured
-        // consonant and glide in the same onset if no joint target exists.
-        const joint = syms[0] + "y";
-        if (!stationTargets || stationTargets[joint]) syms = [joint, syms[2]];
+        const joint=syms[0]+"y";
+        run.push({requested:joint,pieces:syms.slice(0,2),kana:m.k||c,long:0,acc:false});
+        syms=[syms[2]];
       }
     }
     syms.forEach((requested) => run.push({ requested, kana: m.k || c, long: 0, acc: false }));
@@ -15354,41 +15261,6 @@ function split(text, stationTargets) {
   if (!stationTargets && run.at(-1)?.requested === "cl") throw Error("っ の次にかなが必要です");
   if (run.length) parts.push({ run, bound: "" });
   if (!parts.length || moras.length) throw Error("かなを入力してください");
-  return parts;
-}
-function kanaParts(text, { A, moraNotes }, variants, station) {
-  const parts = split(text, station ? A.targets : null);
-  let moraIndex = 0;
-  for (const { run } of parts) {
-    const literal = run.map((e) => e.requested),
-      quiet = new Set(["stop", "fric"]);
-    run.forEach((e, i) => {
-      const l = literal[i - 1],
-        r = literal[i + 1];
-      e.spelling = e.requested;
-      if (!l || !r || !quiet.has(family(l)) || !quiet.has(family(r)) || !["i", "u"].includes(e.requested))
-        return;
-      const key = [l, e.requested, r].join("|");
-      if (!A.variants?.[key]) return;
-      e.variant = key;
-      if (variants && !e.acc && !e.long && A.variants[key].enabled) e.requested = e.requested.toUpperCase();
-    });
-    if (moraNotes) {
-      for (const e of run) {
-        const note = moraNotes[moraIndex];
-        if (!note) throw Error("Missing mora");
-        e.note = note;
-        if (!core(e.spelling)) continue;
-        if (e.spelling === note.v.toLowerCase() && ["I", "U"].includes(note.v) && A.targets[note.v])
-          e.requested = note.v;
-        // A lengthening u after o can be read as o. Keep the written mora.
-        if (e.spelling === "u" && note.v === "o" && e.kana === "う" && moraNotes[moraIndex - 1]?.v === "o")
-          e.requested = "o";
-        moraIndex += 1 + e.long;
-      }
-    }
-  }
-  if (moraNotes && moraIndex !== moraNotes.length) throw Error("Incompatible reading");
   return parts;
 }
 
@@ -15435,7 +15307,7 @@ function plan(parts, { U, A, P }, options, speed, direction, fixed) {
         e.long * centre;
       // Holds retain the existing cumulative clock. A split glide should
       // never consume a whole compound consonant's duration twice.
-      let hops = t;
+      let hops=t*(e.durScale??1)*((e.lengthRatio??1)**(U.relativeTiming??0));
       if (e.note && !e.long) {
         if (core(e.spelling)) hops = e.note.t;
         else if (e.note.vc === symbol) hops = e.note.pre;
@@ -15466,7 +15338,7 @@ function plan(parts, { U, A, P }, options, speed, direction, fixed) {
     }
   });
   pause(12);
-  if (now > 3000) throw Error("30秒以内に収まるように読みを短くしてください");
+  if (now > 6000) throw Error("60秒以内に収まるように読みを短くしてください");
   return timeline;
 }
 function articulation(e, A, previous, useA) {
@@ -15477,7 +15349,8 @@ function articulation(e, A, previous, useA) {
   e.contact_keys = [];
   if (useA) {
     if (previous) {
-      const k = A.memory[kind].k;
+      const memory=A.memory[kind].k;
+      const k=A.carryShift ? memory.map(x=>x<=0||x>=1?x:x/(x+(1-x)*Math.exp(-A.carryShift))) : memory;
       e.retention = k;
       for (let i = 0; i < 7; i++)
         for (let j = 0; j < 129; j++) law[i][j] = k[i] * previous[j] + (1 - k[i]) * law[i][j];
@@ -15556,20 +15429,9 @@ function generate(
   if (fixed != null && (!Number.isInteger(fixed) || fixed < 2 || fixed > 40))
     throw Error("Invalid fixed duration");
   if (variants && !options.includes("A")) throw Error("無声化には発音の規則が必要です");
-  if (reading && (model.moraNotes || variants)) throw Error("Incompatible reading annotations");
-  // A pre-parsed reader must resolve every phone explicitly. Never use
-  // kana proxy aliases, hold annotations or timing supplied by a caller.
-  if (reading) {
-    if (!Array.isArray(reading) || !reading.length) throw Error("Empty reading");
-    for (const { run } of reading) {
-      if (!Array.isArray(run) || !run.length) throw Error("Empty phone run");
-      for (const e of run) {
-        if (!Object.hasOwn(A.targets, e.requested) || e.spelling !== e.requested || e.note || e.long !== 0)
-          throw Error("Invalid phone in reading");
-      }
-    }
-  }
-  const parts = reading ?? kanaParts(text, model, variants, station);
+  const parts=reading;
+  if(!Array.isArray(parts)||!parts.length||parts.some(g=>!g.run.length))
+    throw Error("Empty phone run");
   const events = plan(parts, model, options, speed, direction, fixed);
   const frames = [];
   for (let start = 0; start < events.length; ) {
@@ -15597,7 +15459,7 @@ function generate(
           if (e.acc) pitch += 2 * Math.sin(Math.PI * x);
         }
         st.push(contrast * pitch + (1 - contrast) * P.base[0] + offset);
-        row[140] += db * contrast + (1 - contrast) * P.base[1] + gain;
+        row[140] += db * contrast + (1 - contrast) * P.base[1] + gain + (P.stressGain??0)*(e.db??0);
       });
       if (link) couple(P, e, rows, st);
       rows.forEach((row, i) => frames.push({ row, hz: 220 * 2 ** (st[i] / 12) }));
@@ -15630,7 +15492,7 @@ function applyPitch(events, frames) {
   }
 }
 
-return {generate,kanaParts,split};
+return {generate,split};
 })();
 const mind = (()=>{
 
@@ -15741,7 +15603,7 @@ function active(s) {
 // requires kana for unparsed text. Both routes use the same state bounds.
 function beginReading(s, e) {
   fields(e, ["type", "text", "want", "doubt", "arousal", "valence", "focus"]);
-  if (typeof e.text !== "string" || !e.text.length || e.text.length > 360) throw Error("Invalid text");
+  if (typeof e.text !== "string" || !e.text.length || e.text.length > 500) throw Error("Invalid text");
   return {
     ...s,
     stage: "ready",
@@ -16113,7 +15975,7 @@ function direct(s, model, units, mask = "UP", memoryOnly = false, params = {}) {
       hops = Math.max(2, Math.round(wanted));
       if (hops === 2 && wanted < 1.5) limits.push({ phone: events.length, requested: wanted, actual: hops });
     }
-    if (now + hops > 3000) throw Error("調整後の声が30秒を超えます。台詞を短くしてください");
+    if (now + hops > 6000) throw Error("調整後の声が60秒を超えます。台詞を短くしてください");
     const e = { ...orig, lo: now, hi: now + hops, baseLo: lo, baseHi: hi };
     now = e.hi;
     if (group >= 0) {
@@ -16235,7 +16097,6 @@ function planUtterance(text, { model, unit }, params = {}, mind) {
 
 return {planUtterance};
 })();
-const encoder={encode132:GenesisTable.encode132};
 
 const operator = (()=>{
 
@@ -17168,1757 +17029,22 @@ function infer(phrases, rules) {
 
 return {infer};
 })();
-const dictionary = (()=>{
-
-// Hand-written General American vocabulary. The first column
-// is the spelling, followed by phones (0 unstressed, 1 primary, 2 secondary).
-const vocabulary = `
-a AH0
-able EY1 B AH0 L
-about AH0 B AW1 T
-above AH0 B AH1 V
-accent AE1 K S EH0 N T
-accept AE0 K S EH1 P T
-accident AE1 K S AH0 D AH0 N T
-across AH0 K R AO1 S
-act AE1 K T
-actually AE1 K CH UW0 AH0 L IY0
-add AE1 D
-address AH0 D R EH1 S
-adult AH0 D AH1 L T
-adventure AH0 D V EH1 N CH ER0
-afraid AH0 F R EY1 D
-after AE1 F T ER0
-afternoon AE2 F T ER0 N UW1 N
-again AH0 G EH1 N
-against AH0 G EH1 N S T
-age EY1 JH
-ago AH0 G OW1
-agree AH0 G R IY1
-ah AA1
-aha AH0 HH AA1
-ahead AH0 HH EH1 D
-air EH1 R
-airplane EH1 R P L EY2 N
-airport EH1 R P AO2 R T
-alarm AH0 L AA1 R M
-alive AH0 L AY1 V
-all AO1 L
-allow AH0 L AW1
-almost AO1 L M OW2 S T
-alone AH0 L OW1 N
-along AH0 L AO1 NG
-alphabet AE1 L F AH0 B EH2 T
-already AO0 L R EH1 D IY0
-alright AO2 L R AY1 T
-also AO1 L S OW0
-although AO0 L DH OW1
-always AO1 L W EY2 Z
-am AE1 M
-amazing AH0 M EY1 Z IH0 NG
-america AH0 M EH1 R AH0 K AH0
-american AH0 M EH1 R AH0 K AH0 N
-among AH0 M AH1 NG
-an AH0 N
-and AH0 N D
-angle AE1 NG G AH0 L
-angry AE1 NG G R IY0
-animal AE1 N AH0 M AH0 L
-anime AE1 N AH0 M EY2
-another AH0 N AH1 DH ER0
-answer AE1 N S ER0
-ant AE1 N T
-any EH1 N IY0
-anybody EH1 N IY0 B AA2 D IY0
-anyone EH1 N IY0 W AH2 N
-anything EH1 N IY0 TH IH2 NG
-anyway EH1 N IY0 W EY2
-anywhere EH1 N IY0 W EH2 R
-apartment AH0 P AA1 R T M AH0 N T
-appear AH0 P IH1 R
-apple AE1 P AH0 L
-april EY1 P R AH0 L
-are AA1 R
-area EH1 R IY0 AH0
-aren't AA1 R N T
-arm AA1 R M
-around AH0 R AW1 N D
-arrive AH0 R AY1 V
-art AA1 R T
-artificial AA2 R T AH0 F IH1 SH AH0 L
-artist AA1 R T AH0 S T
-as AE1 Z
-ask AE1 S K
-asleep AH0 S L IY1 P
-at AE1 T
-ate EY1 T
-attention AH0 T EH1 N SH AH0 N
-audio AO1 D IY0 OW2
-august AO1 G AH0 S T
-aunt AE1 N T
-autumn AO1 T AH0 M
-available AH0 V EY1 L AH0 B AH0 L
-avoid AH0 V OY1 D
-awake AH0 W EY1 K
-away AH0 W EY1
-awesome AO1 S AH0 M
-awful AO1 F AH0 L
-baby B EY1 B IY0
-back B AE1 K
-bad B AE1 D
-bag B AE1 G
-bake B EY1 K
-balance B AE1 L AH0 N S
-ball B AO1 L
-banana B AH0 N AE1 N AH0
-band B AE1 N D
-bank B AE1 NG K
-basic B EY1 S IH0 K
-basket B AE1 S K AH0 T
-bat B AE1 T
-bath B AE1 TH
-bathroom B AE1 TH R UW2 M
-be B IY1
-beach B IY1 CH
-bear B EH1 R
-beat B IY1 T
-beautiful B Y UW1 T AH0 F AH0 L
-because B IH0 K AO1 Z
-become B IH0 K AH1 M
-bed B EH1 D
-bedroom B EH1 D R UW2 M
-bee B IY1
-beef B IY1 F
-been B IH1 N
-beer B IH1 R
-before B IH0 F AO1 R
-began B IH0 G AE1 N
-begin B IH0 G IH1 N
-beginning B IH0 G IH1 N IH0 NG
-begun B IH0 G AH1 N
-behind B IH0 HH AY1 N D
-believe B IH0 L IY1 V
-bell B EH1 L
-belong B IH0 L AO1 NG
-below B IH0 L OW1
-bend B EH1 N D
-beneath B IH0 N IY1 TH
-bent B EH1 N T
-beside B IH0 S AY1 D
-best B EH1 S T
-better B EH1 T ER0
-between B IH0 T W IY1 N
-beyond B IH0 Y AA1 N D
-bicycle B AY1 S IH0 K AH0 L
-big B IH1 G
-bigger B IH1 G ER0
-biggest B IH1 G AH0 S T
-bike B AY1 K
-bill B IH1 L
-billion B IH1 L Y AH0 N
-bird B ER1 D
-birthday B ER1 TH D EY2
-bit B IH1 T
-bitter B IH1 T ER0
-black B L AE1 K
-blew B L UW1
-blind B L AY1 N D
-block B L AA1 K
-blood B L AH1 D
-blow B L OW1
-blown B L OW1 N
-blue B L UW1
-boat B OW1 T
-body B AA1 D IY0
-bold B OW1 L D
-bone B OW1 N
-book B UH1 K
-boot B UW1 T
-borrow B AA1 R OW0
-both B OW1 TH
-bottle B AA1 T AH0 L
-bottom B AA1 T AH0 M
-bought B AO1 T
-bowl B OW1 L
-box B AA1 K S
-boy B OY1
-brain B R EY1 N
-brave B R EY1 V
-bread B R EH1 D
-break B R EY1 K
-breakfast B R EH1 K F AH0 S T
-breath B R EH1 TH
-breathe B R IY1 DH
-bridge B R IH1 JH
-bright B R AY1 T
-bring B R IH1 NG
-broad B R AO1 D
-broadcast B R AO1 D K AE2 S T
-broke B R OW1 K
-broken B R OW1 K AH0 N
-brother B R AH1 DH ER0
-brought B R AO1 T
-brown B R AW1 N
-browser B R AW1 Z ER0
-build B IH1 L D
-built B IH1 L T
-bunny B AH1 N IY0
-burn B ER1 N
-bus B AH1 S
-business B IH1 Z N AH0 S
-busy B IH1 Z IY0
-but B AH1 T
-butter B AH1 T ER0
-butterfly B AH1 T ER0 F L AY2
-button B AH1 T AH0 N
-buy B AY1
-by B AY1
-bye B AY1
-byte B AY1 T
-cafe K AE0 F EY1
-cake K EY1 K
-calendar K AE1 L AH0 N D ER0
-call K AO1 L
-calm K AA1 M
-came K EY1 M
-camera K AE1 M ER0 AH0
-can K AE1 N
-can't K AE1 N T
-candle K AE1 N D AH0 L
-candy K AE1 N D IY0
-cannot K AE1 N AA0 T
-car K AA1 R
-card K AA1 R D
-care K EH1 R
-careful K EH1 R F AH0 L
-carrot K AE1 R AH0 T
-carry K AE1 R IY0
-case K EY1 S
-castle K AE1 S AH0 L
-cat K AE1 T
-catch K AE1 CH
-caught K AO1 T
-cause K AO1 Z
-cent S EH1 N T
-center S EH1 N T ER0
-certain S ER1 T AH0 N
-certainly S ER1 T AH0 N L IY0
-chair CH EH1 R
-chance CH AE1 N S
-change CH EY1 N JH
-channel CH AE1 N AH0 L
-character K EH1 R AH0 K T ER0
-charge CH AA1 R JH
-chat CH AE1 T
-cheap CH IY1 P
-check CH EH1 K
-cheers CH IH1 R Z
-cheese CH IY1 Z
-cherry CH EH1 R IY0
-chicken CH IH1 K AH0 N
-child CH AY1 L D
-children CH IH1 L D R AH0 N
-chocolate CH AA1 K L AH0 T
-choice CH OY1 S
-choose CH UW1 Z
-chose CH OW1 Z
-chosen CH OW1 Z AH0 N
-christmas K R IH1 S M AH0 S
-church CH ER1 CH
-circle S ER1 K AH0 L
-city S IH1 T IY0
-clap K L AE1 P
-class K L AE1 S
-classroom K L AE1 S R UW2 M
-clean K L IY1 N
-clear K L IH1 R
-clever K L EH1 V ER0
-click K L IH1 K
-climb K L AY1 M
-clip K L IH1 P
-clock K L AA1 K
-clone K L OW1 N
-close K L OW1 Z
-clothes K L OW1 DH Z
-cloud K L AW1 D
-cloudy K L AW1 D IY0
-club K L AH1 B
-coat K OW1 T
-cocoa K OW1 K OW0
-code K OW1 D
-coffee K AO1 F IY0
-coin K OY1 N
-cold K OW1 L D
-collect K AH0 L EH1 K T
-college K AA1 L IH0 JH
-color K AH1 L ER0
-come K AH1 M
-comfortable K AH1 M F T ER0 B AH0 L
-command K AH0 M AE1 N D
-common K AA1 M AH0 N
-company K AH1 M P AH0 N IY0
-compare K AH0 M P EH1 R
-complete K AH0 M P L IY1 T
-computer K AH0 M P Y UW1 T ER0
-concert K AA1 N S ER0 T
-congratulation K AH0 N G R AE2 CH AH0 L EY1 SH AH0 N
-congratulations K AH0 N G R AE2 CH AH0 L EY1 SH AH0 N Z
-connect K AH0 N EH1 K T
-connection K AH0 N EH1 K SH AH0 N
-consonant K AA1 N S AH0 N AH0 N T
-continue K AH0 N T IH1 N Y UW0
-control K AH0 N T R OW1 L
-conversation K AA2 N V ER0 S EY1 SH AH0 N
-conversational K AA2 N V ER0 S EY1 SH AH0 N AH0 L
-cook K UH1 K
-cookie K UH1 K IY0
-cool K UW1 L
-copy K AA1 P IY0
-corner K AO1 R N ER0
-correct K ER0 EH1 K T
-cost K AO1 S T
-could K UH1 D
-couldn't K UH1 D AH0 N T
-count K AW1 N T
-country K AH1 N T R IY0
-couple K AH1 P AH0 L
-course K AO1 R S
-cousin K AH1 Z AH0 N
-cover K AH1 V ER0
-cow K AW1
-crazy K R EY1 Z IY0
-cream K R IY1 M
-create K R IY0 EY1 T
-cross K R AO1 S
-crowd K R AW1 D
-cry K R AY1
-cup K AH1 P
-cut K AH1 T
-cute K Y UW1 T
-cuter K Y UW1 T ER0
-cutest K Y UW1 T AH0 S T
-dad D AE1 D
-daddy D AE1 D IY0
-daily D EY1 L IY0
-dance D AE1 N S
-dangerous D EY1 N JH ER0 AH0 S
-dark D AA1 R K
-darling D AA1 R L IH0 NG
-data D EY1 T AH0
-date D EY1 T
-daughter D AO1 T ER0
-dawn D AO1 N
-day D EY1
-dead D EH1 D
-dear D IH1 R
-december D IH0 S EH1 M B ER0
-decide D IH0 S AY1 D
-deep D IY1 P
-default D IH0 F AO1 L T
-delicious D IH0 L IH1 SH AH0 S
-deliver D IH0 L IH1 V ER0
-demo D EH1 M OW0
-describe D IH0 S K R AY1 B
-design D IH0 Z AY1 N
-desk D EH1 S K
-detail D IY1 T EY2 L
-device D IH0 V AY1 S
-dictionary D IH1 K SH AH0 N EH2 R IY0
-did D IH1 D
-didn't D IH1 D AH0 N T
-die D AY1
-difference D IH1 F ER0 AH0 N S
-different D IH1 F ER0 AH0 N T
-difficult D IH1 F AH0 K AH0 L T
-digital D IH1 JH AH0 T AH0 L
-dinner D IH1 N ER0
-direction D ER0 EH1 K SH AH0 N
-dirty D ER1 T IY0
-discover D IH0 S K AH1 V ER0
-dish D IH1 SH
-distance D IH1 S T AH0 N S
-do D UW1
-doctor D AA1 K T ER0
-does D AH1 Z
-doesn't D AH1 Z AH0 N T
-dog D AO1 G
-dollar D AA1 L ER0
-don't D OW1 N T
-done D AH1 N
-door D AO1 R
-doorbell D AO1 R B EH2 L
-double D AH1 B AH0 L
-down D AW1 N
-download D AW1 N L OW2 D
-drank D R AE1 NG K
-draw D R AO1
-drawn D R AO1 N
-dream D R IY1 M
-dress D R EH1 S
-drew D R UW1
-drink D R IH1 NG K
-drive D R AY1 V
-driven D R IH1 V AH0 N
-driver D R AY1 V ER0
-drop D R AA1 P
-drove D R OW1 V
-drunk D R AH1 NG K
-dry D R AY1
-duck D AH1 K
-during D UH1 R IH0 NG
-dying D AY1 IH0 NG
-each IY1 CH
-ear IH1 R
-early ER1 L IY0
-earth ER1 TH
-east IY1 S T
-easy IY1 Z IY0
-eat IY1 T
-eaten IY1 T AH0 N
-echo EH1 K OW0
-edit EH1 D IH0 T
-effect IH0 F EH1 K T
-egg EH1 G
-eight EY1 T
-eighteen EY0 T IY1 N
-eighteenth EY0 T IY1 N TH
-eighth EY1 T TH
-eighty EY1 T IY0
-either IY1 DH ER0
-elephant EH1 L AH0 F AH0 N T
-eleven IH0 L EH1 V AH0 N
-eleventh IH0 L EH1 V AH0 N TH
-else EH1 L S
-email IY1 M EY2 L
-emotion IH0 M OW1 SH AH0 N
-emphasis EH1 M F AH0 S IH0 S
-empty EH1 M P T IY0
-end EH1 N D
-energy EH1 N ER0 JH IY0
-engine EH1 N JH AH0 N
-engineer EH2 N JH AH0 N IH1 R
-english IH1 NG G L IH0 SH
-enjoy EH0 N JH OY1
-enough IH0 N AH1 F
-enter EH1 N T ER0
-error EH1 R ER0
-especially IH0 S P EH1 SH AH0 L IY0
-estimate EH1 S T AH0 M EY2 T
-even IY1 V AH0 N
-evening IY1 V N IH0 NG
-event IH0 V EH1 N T
-ever EH1 V ER0
-every EH1 V R IY0
-everybody EH1 V R IY0 B AA2 D IY0
-everyone EH1 V R IY0 W AH2 N
-everything EH1 V R IY0 TH IH2 NG
-everywhere EH1 V R IY0 W EH2 R
-exactly IH0 G Z AE1 K T L IY0
-example IH0 G Z AE1 M P AH0 L
-excellent EH1 K S AH0 L AH0 N T
-except IH0 K S EH1 P T
-excited IH0 K S AY1 T IH0 D
-excuse IH0 K S K Y UW1 Z
-expect IH0 K S P EH1 K T
-expensive IH0 K S P EH1 N S IH0 V
-experiment IH0 K S P EH1 R AH0 M AH0 N T
-explain IH0 K S P L EY1 N
-express IH0 K S P R EH1 S
-extra EH1 K S T R AH0
-eye AY1
-face F EY1 S
-fail F EY1 L
-fair F EH1 R
-fall F AO1 L
-fallen F AO1 L AH0 N
-false F AO1 L S
-family F AE1 M AH0 L IY0
-famous F EY1 M AH0 S
-fancy F AE1 N S IY0
-fantastic F AE0 N T AE1 S T IH0 K
-far F AA1 R
-farm F AA1 R M
-fast F AE1 S T
-father F AA1 DH ER0
-favorite F EY1 V R IH0 T
-february F EH1 B R UW0 EH2 R IY0
-fed F EH1 D
-feed F IY1 D
-feel F IY1 L
-feeling F IY1 L IH0 NG
-feet F IY1 T
-fell F EH1 L
-felt F EH1 L T
-few F Y UW1
-field F IY1 L D
-fifteen F IH0 F T IY1 N
-fifteenth F IH0 F T IY1 N TH
-fifth F IH1 F TH
-fifty F IH1 F T IY0
-fight F AY1 T
-file F AY1 L
-fill F IH1 L
-final F AY1 N AH0 L
-finally F AY1 N AH0 L IY0
-find F AY1 N D
-fine F AY1 N
-finger F IH1 NG G ER0
-finish F IH1 N IH0 SH
-fire F AY1 ER0
-first F ER1 S T
-fish F IH1 SH
-fit F IH1 T
-five F AY1 V
-fix F IH1 K S
-flat F L AE1 T
-flew F L UW1
-floor F L AO1 R
-flour F L AW1 ER0
-flow F L OW1
-flower F L AW1 ER0
-flown F L OW1 N
-fluffy F L AH1 F IY0
-fly F L AY1
-focus F OW1 K AH0 S
-folks F OW1 K S
-follow F AA1 L OW0
-food F UW1 D
-fool F UW1 L
-foot F UH1 T
-football F UH1 T B AO2 L
-for F ER0
-forest F AO1 R AH0 S T
-forget F ER0 G EH1 T
-forgot F ER0 G AA1 T
-forgotten F ER0 G AA1 T AH0 N
-fork F AO1 R K
-form F AO1 R M
-forty F AO1 R T IY0
-forward F AO1 R W ER0 D
-fought F AO1 T
-found F AW1 N D
-four F AO1 R
-fourteen F AO0 R T IY1 N
-fourteenth F AO0 R T IY1 N TH
-fourth F AO1 R TH
-fox F AA1 K S
-frame F R EY1 M
-free F R IY1
-freedom F R IY1 D AH0 M
-frequency F R IY1 K W AH0 N S IY0
-fresh F R EH1 SH
-friday F R AY1 D EY0
-friend F R EH1 N D
-friendly F R EH1 N D L IY0
-frog F R AA1 G
-from F R AH1 M
-front F R AH1 N T
-fruit F R UW1 T
-full F UH1 L
-fun F AH1 N
-funny F AH1 N IY0
-further F ER1 DH ER0
-future F Y UW1 CH ER0
-game G EY1 M
-garden G AA1 R D AH0 N
-gate G EY1 T
-gave G EY1 V
-generate JH EH1 N ER0 EY2 T
-genesis JH EH1 N AH0 S IH0 S
-gentle JH EH1 N T AH0 L
-gentleman JH EH1 N T AH0 L M AH0 N
-gentlemen JH EH1 N T AH0 L M IH0 N
-get G EH1 T
-giant JH AY1 AH0 N T
-gift G IH1 F T
-girl G ER1 L
-github G IH1 T HH AH2 B
-give G IH1 V
-given G IH1 V AH0 N
-glad G L AE1 D
-glass G L AE1 S
-go G OW1
-goes G OW1 Z
-gold G OW1 L D
-gone G AO1 N
-gonna G AH1 N AH0
-good G UH1 D
-goodbye G UH2 D B AY1
-goodnight G UH2 D N AY1 T
-gorgeous G AO1 R JH AH0 S
-got G AA1 T
-gotten G AA1 T AH0 N
-grandfather G R AE1 N D F AA2 DH ER0
-grandma G R AE1 N M AA2
-grandmother G R AE1 N D M AH2 DH ER0
-grandpa G R AE1 N P AA2
-grape G R EY1 P
-grass G R AE1 S
-gray G R EY1
-great G R EY1 T
-green G R IY1 N
-greet G R IY1 T
-greetings G R IY1 T IH0 NG Z
-grew G R UW1
-grey G R EY1
-ground G R AW1 N D
-group G R UW1 P
-grow G R OW1
-grown G R OW1 N
-guard G AA1 R D
-guess G EH1 S
-guide G AY1 D
-guitar G IH0 T AA1 R
-guy G AY1
-ha HH AA1
-had HH AE1 D
-hair HH EH1 R
-half HH AE1 F
-hall HH AO1 L
-hand HH AE1 N D
-hang HH AE1 NG
-happen HH AE1 P AH0 N
-happy HH AE1 P IY0
-hard HH AA1 R D
-hardly HH AA1 R D L IY0
-has HH AE1 Z
-hasn't HH AE1 Z AH0 N T
-hat HH AE1 T
-hate HH EY1 T
-have HH AE1 V
-haven't HH AE1 V AH0 N T
-he HH IY1
-head HH EH1 D
-headphones HH EH1 D F OW2 N Z
-health HH EH1 L TH
-healthy HH EH1 L TH IY0
-hear HH IH1 R
-heard HH ER1 D
-heart HH AA1 R T
-heavy HH EH1 V IY0
-held HH EH1 L D
-hello HH AH0 L OW1
-help HH EH1 L P
-her HH ER1
-here HH IH1 R
-hero HH IH1 R OW0
-hers HH ER1 Z
-herself HH ER0 S EH1 L F
-hey HH EY1
-hi HH AY1
-hid HH IH1 D
-hidden HH IH1 D AH0 N
-hide HH AY1 D
-high HH AY1
-hill HH IH1 L
-him HH IH1 M
-himself HH IH0 M S EH1 L F
-his HH IH1 Z
-history HH IH1 S T ER0 IY0
-hit HH IH1 T
-hold HH OW1 L D
-holiday HH AA1 L AH0 D EY2
-home HH OW1 M
-honest AA1 N AH0 S T
-honey HH AH1 N IY0
-hooray HH UH0 R EY1
-hope HH OW1 P
-horse HH AO1 R S
-hospital HH AA1 S P IH0 T AH0 L
-hot HH AA1 T
-hotel HH OW0 T EH1 L
-hour AW1 ER0
-house HH AW1 S
-how HH AW1
-howdy HH AW1 D IY0
-however HH AW2 EH1 V ER0
-hug HH AH1 G
-huge HH Y UW1 JH
-huh HH AH1
-human HH Y UW1 M AH0 N
-hundred HH AH1 N D R AH0 D
-hung HH AH1 NG
-hungry HH AH1 NG G R IY0
-hurray HH ER0 EY1
-hurry HH ER1 IY0
-hurt HH ER1 T
-husband HH AH1 Z B AH0 N D
-i AY1
-i'm AY1 M
-ice AY1 S
-idea AY0 D IY1 AH0
-if IH1 F
-image IH1 M AH0 JH
-imagine IH0 M AE1 JH AH0 N
-important IH0 M P AO1 R T AH0 N T
-impossible IH0 M P AA1 S AH0 B AH0 L
-improve IH0 M P R UW1 V
-in IH0 N
-include IH0 N K L UW1 D
-independent IH2 N D IH0 P EH1 N D AH0 N T
-information IH2 N F ER0 M EY1 SH AH0 N
-input IH1 N P UH2 T
-inside IH0 N S AY1 D
-install IH0 N S T AO1 L
-instead IH0 N S T EH1 D
-instrument IH1 N S T R AH0 M AH0 N T
-interesting IH1 N T R AH0 S T IH0 NG
-internet IH1 N T ER0 N EH2 T
-into IH1 N T UW0
-intonation IH2 N T AH0 N EY1 SH AH0 N
-invent IH0 N V EH1 N T
-is IH1 Z
-island AY1 L AH0 N D
-isn't IH1 Z AH0 N T
-it IH1 T
-its IH1 T S
-itself IH0 T S EH1 L F
-january JH AE1 N Y UW0 EH2 R IY0
-japan JH AH0 P AE1 N
-japanese JH AE2 P AH0 N IY1 Z
-javascript JH AA1 V AH0 S K R IH2 P T
-job JH AA1 B
-join JH OY1 N
-joke JH OW1 K
-joy JH OY1
-juice JH UW1 S
-july JH UW0 L AY1
-jump JH AH1 M P
-june JH UW1 N
-just JH AH1 S T
-kana K AA1 N AH0
-kawaii K AH0 W AY1 IY0
-keep K IY1 P
-kept K EH1 P T
-key K IY1
-keyboard K IY1 B AO2 R D
-kick K IH1 K
-kid K IH1 D
-kill K IH1 L
-kind K AY1 N D
-king K IH1 NG
-kiss K IH1 S
-kitchen K IH1 CH AH0 N
-kite K AY1 T
-kitten K IH1 T AH0 N
-knee N IY1
-knew N UW1
-knife N AY1 F
-knives N AY1 V Z
-knock N AA1 K
-know N OW1
-knowledge N AA1 L IH0 JH
-known N OW1 N
-lady L EY1 D IY0
-laid L EY1 D
-lake L EY1 K
-lamp L AE1 M P
-land L AE1 N D
-language L AE1 NG G W AH0 JH
-large L AA1 R JH
-last L AE1 S T
-late L EY1 T
-later L EY1 T ER0
-laugh L AE1 F
-lay L EY1
-lazy L EY1 Z IY0
-lead L IY1 D
-leaf L IY1 F
-learn L ER1 N
-least L IY1 S T
-leave L IY1 V
-led L EH1 D
-left L EH1 F T
-leg L EH1 G
-lemon L EH1 M AH0 N
-lend L EH1 N D
-lent L EH1 N T
-less L EH1 S
-lesson L EH1 S AH0 N
-let L EH1 T
-let's L EH1 T S
-letter L EH1 T ER0
-level L EH1 V AH0 L
-library L AY1 B R EH2 R IY0
-lie L AY1
-life L AY1 F
-lift L IH1 F T
-light L AY1 T
-like L AY1 K
-line L AY1 N
-link L IH1 NG K
-lion L AY1 AH0 N
-lip L IH1 P
-list L IH1 S T
-listen L IH1 S AH0 N
-little L IH1 T AH0 L
-live L IH1 V
-lively L AY1 V L IY0
-load L OW1 D
-local L OW1 K AH0 L
-logic L AA1 JH IH0 K
-lonely L OW1 N L IY0
-long L AO1 NG
-look L UH1 K
-lose L UW1 Z
-lost L AO1 S T
-lot L AA1 T
-loud L AW1 D
-love L AH1 V
-lovely L AH1 V L IY0
-low L OW1
-luck L AH1 K
-lucky L AH1 K IY0
-lunch L AH1 N CH
-lying L AY1 IH0 NG
-machine M AH0 SH IY1 N
-made M EY1 D
-magic M AE1 JH IH0 K
-main M EY1 N
-make M EY1 K
-man M AE1 N
-many M EH1 N IY0
-map M AE1 P
-march M AA1 R CH
-market M AA1 R K AH0 T
-matter M AE1 T ER0
-may M EY1
-maybe M EY1 B IY0
-me M IY1
-meal M IY1 L
-mean M IY1 N
-meaning M IY1 N IH0 NG
-meant M EH1 N T
-measure M EH1 ZH ER0
-meat M IY1 T
-meet M IY1 T
-men M EH1 N
-merry M EH1 R IY0
-message M EH1 S IH0 JH
-met M EH1 T
-mice M AY1 S
-microphone M AY1 K R AH0 F OW2 N
-middle M IH1 D AH0 L
-midnight M IH1 D N AY2 T
-might M AY1 T
-milk M IH1 L K
-million M IH1 L Y AH0 N
-mind M AY1 N D
-mine M AY1 N
-minus M AY1 N AH0 S
-minute M IH1 N AH0 T
-mirror M IH1 R ER0
-miss M IH1 S
-mistake M IH0 S T EY1 K
-mister M IH1 S T ER0
-mode M OW1 D
-model M AA1 D AH0 L
-modern M AA1 D ER0 N
-mom M AA1 M
-moment M OW1 M AH0 N T
-mommy M AA1 M IY0
-monday M AH1 N D EY0
-money M AH1 N IY0
-monkey M AH1 NG K IY0
-month M AH1 N TH
-moon M UW1 N
-more M AO1 R
-morning M AO1 R N IH0 NG
-most M OW1 S T
-mostly M OW1 S T L IY0
-mother M AH1 DH ER0
-mountain M AW1 N T AH0 N
-mouse M AW1 S
-mouth M AW1 TH
-move M UW1 V
-movie M UW1 V IY0
-mr M IH1 S T ER0
-mrs M IH1 S IH0 Z
-ms M IH1 Z
-much M AH1 CH
-music M Y UW1 Z IH0 K
-must M AH1 S T
-my M AY1
-myself M AY0 S EH1 L F
-mystery M IH1 S T ER0 IY0
-name N EY1 M
-natural N AE1 CH ER0 AH0 L
-nature N EY1 CH ER0
-near N IH1 R
-nearly N IH1 R L IY0
-necessary N EH1 S AH0 S EH2 R IY0
-need N IY1 D
-neighbor N EY1 B ER0
-neither N IY1 DH ER0
-nervous N ER1 V AH0 S
-network N EH1 T W ER2 K
-neural N UH1 R AH0 L
-never N EH1 V ER0
-new N UW1
-news N UW1 Z
-newspaper N UW1 Z P EY2 P ER0
-next N EH1 K S T
-nice N AY1 S
-night N AY1 T
-nine N AY1 N
-nineteen N AY0 N T IY1 N
-nineteenth N AY0 N T IY1 N TH
-ninety N AY1 N T IY0
-ninth N AY1 N TH
-no N OW1
-nobody N OW1 B AA2 D IY0
-node N OW1 D
-noise N OY1 Z
-none N AH1 N
-noon N UW1 N
-nor N AO1 R
-normal N AO1 R M AH0 L
-north N AO1 R TH
-nose N OW1 Z
-not N AA1 T
-note N OW1 T
-notebook N OW1 T B UH2 K
-nothing N AH1 TH IH0 NG
-notice N OW1 T IH0 S
-novel N AA1 V AH0 L
-november N OW0 V EH1 M B ER0
-now N AW1
-nukumi N UW0 K UW1 M IY0
-number N AH1 M B ER0
-nurse N ER1 S
-o'clock AH0 K L AA1 K
-object AA1 B JH EH0 K T
-ocean OW1 SH AH0 N
-october AA0 K T OW1 B ER0
-of AH0 V
-off AO1 F
-offer AO1 F ER0
-office AO1 F IH0 S
-offline AO1 F L AY2 N
-often AO1 F AH0 N
-oh OW1
-ok OW2 K EY1
-okay OW2 K EY1
-old OW1 L D
-older OW1 L D ER0
-on AA1 N
-once W AH1 N S
-one W AH1 N
-online AA1 N L AY2 N
-only OW1 N L IY0
-onto AA1 N T UW0
-oops UW1 P S
-open OW1 P AH0 N
-option AA1 P SH AH0 N
-or AO1 R
-orange AO1 R AH0 N JH
-order AO1 R D ER0
-ordinary AO1 R D AH0 N EH2 R IY0
-original ER0 IH1 JH AH0 N AH0 L
-orphan AO1 R F AH0 N
-other AH1 DH ER0
-otherwise AH1 DH ER0 W AY2 Z
-our AW1 ER0
-ours AW1 ER0 Z
-ourselves AW0 ER0 S EH1 L V Z
-out AW1 T
-output AW1 T P UH2 T
-outside AW0 T S AY1 D
-over OW1 V ER0
-own OW1 N
-pack P AE1 K
-page P EY1 JH
-paid P EY1 D
-pain P EY1 N
-paint P EY1 N T
-pair P EH1 R
-paper P EY1 P ER0
-pardon P AA1 R D AH0 N
-parent P EH1 R AH0 N T
-park P AA1 R K
-part P AA1 R T
-party P AA1 R T IY0
-pass P AE1 S
-past P AE1 S T
-path P AE1 TH
-pattern P AE1 T ER0 N
-pause P AO1 Z
-pay P EY1
-peace P IY1 S
-peach P IY1 CH
-pear P EH1 R
-pen P EH1 N
-pencil P EH1 N S AH0 L
-people P IY1 P AH0 L
-percent P ER0 S EH1 N T
-perfect P ER1 F IH0 K T
-performance P ER0 F AO1 R M AH0 N S
-perhaps P ER0 HH AE1 P S
-person P ER1 S AH0 N
-personal P ER1 S AH0 N AH0 L
-pet P EH1 T
-phone F OW1 N
-phoneme F OW1 N IY2 M
-photo F OW1 T OW0
-phrase F R EY1 Z
-piano P IY0 AE1 N OW0
-pick P IH1 K
-picture P IH1 K CH ER0
-piece P IY1 S
-pillow P IH1 L OW0
-pink P IH1 NG K
-pitch P IH1 CH
-pizza P IY1 T S AH0
-place P L EY1 S
-plain P L EY1 N
-plan P L AE1 N
-plane P L EY1 N
-plant P L AE1 N T
-plate P L EY1 T
-play P L EY1
-playback P L EY1 B AE2 K
-player P L EY1 ER0
-please P L IY1 Z
-pleasure P L EH1 ZH ER0
-pocket P AA1 K AH0 T
-poem P OW1 AH0 M
-point P OY1 N T
-police P AH0 L IY1 S
-pool P UW1 L
-popular P AA1 P Y AH0 L ER0
-possible P AA1 S AH0 B AH0 L
-potato P AH0 T EY1 T OW0
-power P AW1 ER0
-practice P R AE1 K T IH0 S
-prefer P R IH0 F ER1
-present P R EH1 Z AH0 N T
-press P R EH1 S
-pretty P R IH1 T IY0
-preview P R IY1 V Y UW2
-price P R AY1 S
-princess P R IH1 N S EH0 S
-print P R IH1 N T
-private P R AY1 V AH0 T
-probably P R AA1 B AH0 B L IY0
-problem P R AA1 B L AH0 M
-process P R AA1 S EH0 S
-program P R OW1 G R AE2 M
-progress P R AA1 G R EH0 S
-project P R AA1 JH EH0 K T
-promise P R AA1 M IH0 S
-pronounce P R AH0 N AW1 N S
-pronunciation P R AH0 N AH2 N S IY0 EY1 SH AH0 N
-public P AH1 B L IH0 K
-pull P UH1 L
-puppy P AH1 P IY0
-pure P Y UH1 R
-purple P ER1 P AH0 L
-push P UH1 SH
-put P UH1 T
-quality K W AA1 L AH0 T IY0
-queen K W IY1 N
-question K W EH1 S CH AH0 N
-quick K W IH1 K
-quickly K W IH1 K L IY0
-quiet K W AY1 AH0 T
-quietly K W AY1 AH0 T L IY0
-quite K W AY1 T
-rabbit R AE1 B AH0 T
-race R EY1 S
-radio R EY1 D IY0 OW2
-railway R EY1 L W EY2
-rain R EY1 N
-rainbow R EY1 N B OW2
-rainy R EY1 N IY0
-raise R EY1 Z
-ran R AE1 N
-rang R AE1 NG
-range R EY1 N JH
-rate R EY1 T
-rather R AE1 DH ER0
-reach R IY1 CH
-read R IY1 D
-ready R EH1 D IY0
-real R IY1 L
-really R IY1 L IY0
-reason R IY1 Z AH0 N
-receive R IH0 S IY1 V
-record R EH1 K ER0 D
-recorded R IH0 K AO1 R D IH0 D
-recording R IH0 K AO1 R D IH0 NG
-red R EH1 D
-relax R IH0 L AE1 K S
-release R IH0 L IY1 S
-remember R IH0 M EH1 M B ER0
-render R EH1 N D ER0
-repeat R IH0 P IY1 T
-reply R IH0 P L AY1
-request R IH0 K W EH1 S T
-research R IY1 S ER0 CH
-rest R EH1 S T
-restaurant R EH1 S T ER0 AA2 N T
-result R IH0 Z AH1 L T
-return R IH0 T ER1 N
-rhythm R IH1 DH AH0 M
-rice R AY1 S
-rich R IH1 CH
-ridden R IH1 D AH0 N
-ride R AY1 D
-right R AY1 T
-ring R IH1 NG
-rise R AY1 Z
-risen R IH1 Z AH0 N
-river R IH1 V ER0
-road R OW1 D
-robot R OW1 B AA2 T
-rock R AA1 K
-rode R OW1 D
-roll R OW1 L
-roof R UW1 F
-room R UW1 M
-rose R OW1 Z
-round R AW1 N D
-rule R UW1 L
-run R AH1 N
-rung R AH1 NG
-sad S AE1 D
-safe S EY1 F
-said S EH1 D
-salt S AO1 L T
-same S EY1 M
-sample S AE1 M P AH0 L
-sand S AE1 N D
-sandwich S AE1 N D W IH0 CH
-sang S AE1 NG
-sat S AE1 T
-saturday S AE1 T ER0 D EY0
-save S EY1 V
-saw S AO1
-say S EY1
-says S EH1 Z
-school S K UW1 L
-science S AY1 AH0 N S
-screen S K R IY1 N
-script S K R IH1 P T
-sea S IY1
-search S ER1 CH
-seashell S IY1 SH EH2 L
-seashore S IY1 SH AO2 R
-season S IY1 Z AH0 N
-seat S IY1 T
-second S EH1 K AH0 N D
-see S IY1
-seem S IY1 M
-seen S IY1 N
-sell S EH1 L
-send S EH1 N D
-sent S EH1 N T
-sentence S EH1 N T AH0 N S
-september S EH0 P T EH1 M B ER0
-serious S IH1 R IY0 AH0 S
-set S EH1 T
-seven S EH1 V AH0 N
-seventeen S EH2 V AH0 N T IY1 N
-seventeenth S EH2 V AH0 N T IY1 N TH
-seventh S EH1 V AH0 N TH
-seventy S EH1 V AH0 N T IY0
-several S EH1 V ER0 AH0 L
-shall SH AE1 L
-shape SH EY1 P
-share SH EH1 R
-sharp SH AA1 R P
-she SH IY1
-sheep SH IY1 P
-shell SH EH1 L
-shine SH AY1 N
-ship SH IH1 P
-shirt SH ER1 T
-shoe SH UW1
-shone SH OW1 N
-shop SH AA1 P
-shopping SH AA1 P IH0 NG
-shore SH AO1 R
-short SH AO1 R T
-should SH UH1 D
-shouldn't SH UH1 D AH0 N T
-shout SH AW1 T
-show SH OW1
-shown SH OW1 N
-shut SH AH1 T
-sick S IH1 K
-side S AY1 D
-sign S AY1 N
-signal S IH1 G N AH0 L
-silent S AY1 L AH0 N T
-silver S IH1 L V ER0
-simple S IH1 M P AH0 L
-since S IH1 N S
-sing S IH1 NG
-single S IH1 NG G AH0 L
-sink S IH1 NG K
-sir S ER1
-sister S IH1 S T ER0
-sit S IH1 T
-six S IH1 K S
-sixteen S IH0 K S T IY1 N
-sixteenth S IH0 K S T IY1 N TH
-sixth S IH1 K S TH
-sixty S IH1 K S T IY0
-size S AY1 Z
-skin S K IH1 N
-sky S K AY1
-sleep S L IY1 P
-slept S L EH1 P T
-slow S L OW1
-slowly S L OW1 L IY0
-small S M AO1 L
-smart S M AA1 R T
-smell S M EH1 L
-smile S M AY1 L
-smooth S M UW1 DH
-snow S N OW1
-so S OW1
-soft S AO1 F T
-softly S AO1 F T L IY0
-software S AO1 F T W EH2 R
-sold S OW1 L D
-solution S AH0 L UW1 SH AH0 N
-some S AH1 M
-somebody S AH1 M B AA2 D IY0
-somehow S AH1 M HH AW2
-someone S AH1 M W AH2 N
-something S AH1 M TH IH0 NG
-sometimes S AH1 M T AY2 M Z
-somewhere S AH1 M W EH2 R
-son S AH1 N
-song S AO1 NG
-soon S UW1 N
-sorry S AA1 R IY0
-sound S AW1 N D
-soup S UW1 P
-source S AO1 R S
-south S AW1 TH
-space S P EY1 S
-spark S P AA1 R K
-sparkless S P AA1 R K L AH0 S
-speak S P IY1 K
-speaker S P IY1 K ER0
-special S P EH1 SH AH0 L
-speech S P IY1 CH
-speed S P IY1 D
-spell S P EH1 L
-spend S P EH1 N D
-spent S P EH1 N T
-spoke S P OW1 K
-spoken S P OW1 K AH0 N
-spoon S P UW1 N
-sport S P AO1 R T
-spring S P R IH1 NG
-square S K W EH1 R
-stage S T EY1 JH
-stamp S T AE1 M P
-stand S T AE1 N D
-star S T AA1 R
-start S T AA1 R T
-state S T EY1 T
-station S T EY1 SH AH0 N
-stay S T EY1
-step S T EH1 P
-still S T IH1 L
-stone S T OW1 N
-stood S T UH1 D
-stop S T AA1 P
-store S T AO1 R
-storm S T AO1 R M
-story S T AO1 R IY0
-straight S T R EY1 T
-strange S T R EY1 N JH
-strawberry S T R AO1 B EH2 R IY0
-stream S T R IY1 M
-street S T R IY1 T
-stress S T R EH1 S
-strong S T R AO1 NG
-student S T UW1 D AH0 N T
-studio S T UW1 D IY0 OW2
-study S T AH1 D IY0
-stuff S T AH1 F
-style S T AY1 L
-success S AH0 K S EH1 S
-such S AH1 CH
-sugar SH UH1 G ER0
-summer S AH1 M ER0
-sun S AH1 N
-sunday S AH1 N D EY0
-sung S AH1 NG
-sunny S AH1 N IY0
-sunrise S AH1 N R AY2 Z
-sunset S AH1 N S EH2 T
-sunshine S AH1 N SH AY2 N
-super S UW1 P ER0
-support S AH0 P AO1 R T
-sure SH UH1 R
-surprise S ER0 P R AY1 Z
-swam S W AE1 M
-sweet S W IY1 T
-swim S W IH1 M
-swum S W AH1 M
-syllable S IH1 L AH0 B AH0 L
-synthesis S IH1 N TH AH0 S IH0 S
-synthesize S IH1 N TH AH0 S AY2 Z
-synthesizer S IH1 N TH AH0 S AY2 Z ER0
-synthetic S IH0 N TH EH1 T IH0 K
-system S IH1 S T AH0 M
-table T EY1 B AH0 L
-take T EY1 K
-taken T EY1 K AH0 N
-talk T AO1 K
-tall T AO1 L
-taste T EY1 S T
-taught T AO1 T
-tax T AE1 K S
-tea T IY1
-teach T IY1 CH
-teacher T IY1 CH ER0
-team T IY1 M
-technology T EH0 K N AA1 L AH0 JH IY0
-teeth T IY1 TH
-telephone T EH1 L AH0 F OW2 N
-tell T EH1 L
-ten T EH1 N
-tennis T EH1 N IH0 S
-tenth T EH1 N TH
-terrible T EH1 R AH0 B AH0 L
-test T EH1 S T
-text T EH1 K S T
-than DH AE1 N
-thank TH AE1 NG K
-thanks TH AE1 NG K S
-that DH AE1 T
-that's DH AE1 T S
-the DH AH0
-their DH EH1 R
-theirs DH EH1 R Z
-them DH EH1 M
-themselves DH AH0 M S EH1 L V Z
-then DH EH1 N
-there DH EH1 R
-there's DH EH1 R Z
-these DH IY1 Z
-they DH EY1
-thick TH IH1 K
-thin TH IH1 N
-thing TH IH1 NG
-think TH IH1 NG K
-third TH ER1 D
-thirteen TH ER0 T IY1 N
-thirteenth TH ER0 T IY1 N TH
-thirty TH ER1 T IY0
-this DH IH1 S
-those DH OW1 Z
-though DH OW1
-thought TH AO1 T
-thousand TH AW1 Z AH0 N D
-three TH R IY1
-threw TH R UW1
-through TH R UW1
-throughout TH R UW0 AW1 T
-throw TH R OW1
-thrown TH R OW1 N
-thunder TH AH1 N D ER0
-thursday TH ER1 Z D EY0
-ticket T IH1 K AH0 T
-time T AY1 M
-tiny T AY1 N IY0
-tired T AY1 ER0 D
-to T UW1
-toast T OW1 S T
-today T AH0 D EY1
-together T AH0 G EH1 DH ER0
-tokyo T OW1 K IY0 OW2
-told T OW1 L D
-tomato T AH0 M EY1 T OW0
-tomorrow T AH0 M AA1 R OW2
-tone T OW1 N
-tongue T AH1 NG
-tonight T AH0 N AY1 T
-too T UW1
-took T UH1 K
-tool T UW1 L
-tooth T UW1 TH
-top T AA1 P
-touch T AH1 CH
-toward T AH0 W AO1 R D
-town T AW1 N
-toy T OY1
-track T R AE1 K
-traffic T R AE1 F IH0 K
-train T R EY1 N
-travel T R AE1 V AH0 L
-treasure T R EH1 ZH ER0
-tree T R IY1
-trip T R IH1 P
-trouble T R AH1 B AH0 L
-truck T R AH1 K
-true T R UW1
-trust T R AH1 S T
-truth T R UW1 TH
-try T R AY1
-tuesday T UW1 Z D EY0
-turn T ER1 N
-twelfth T W EH1 L F TH
-twelve T W EH1 L V
-twentieth T W EH1 N T IY0 AH0 TH
-twenty T W EH1 N T IY0
-twice T W AY1 S
-two T UW1
-type T AY1 P
-uh AH1
-um AH1 M
-uncle AH1 NG K AH0 L
-under AH1 N D ER0
-understand AH2 N D ER0 S T AE1 N D
-understood AH2 N D ER0 S T UH1 D
-unique Y UW0 N IY1 K
-unit Y UW1 N AH0 T
-university Y UW2 N AH0 V ER1 S AH0 T IY0
-unless AH0 N L EH1 S
-until AH0 N T IH1 L
-up AH1 P
-update AH0 P D EY1 T
-upon AH0 P AA1 N
-us AH1 S
-use Y UW1 Z
-useful Y UW1 S F AH0 L
-user Y UW1 Z ER0
-usually Y UW1 ZH UW0 AH0 L IY0
-version V ER1 ZH AH0 N
-very V EH1 R IY0
-video V IH1 D IY0 OW2
-view V Y UW1
-visit V IH1 Z IH0 T
-vocabulary V OW0 K AE1 B Y AH0 L EH2 R IY0
-voice V OY1 S
-volume V AA1 L Y UW0 M
-vowel V AW1 AH0 L
-wait W EY1 T
-wake W EY1 K
-walk W AO1 K
-wall W AO1 L
-want W AA1 N T
-warm W AO1 R M
-was W AH1 Z
-wash W AA1 SH
-wasn't W AA1 Z AH0 N T
-watch W AA1 CH
-water W AO1 T ER0
-wave W EY1 V
-way W EY1
-we W IY1
-we're W IH1 R
-weak W IY1 K
-wear W EH1 R
-weather W EH1 DH ER0
-web W EH1 B
-website W EH1 B S AY2 T
-wednesday W EH1 N Z D EY0
-week W IY1 K
-weekend W IY1 K EH2 N D
-weight W EY1 T
-welcome W EH1 L K AH0 M
-well W EH1 L
-went W EH1 N T
-were W ER1
-weren't W ER1 N T
-west W EH1 S T
-wet W EH1 T
-what W AH1 T
-what's W AH1 T S
-whatever W AH0 T EH1 V ER0
-wheel W IY1 L
-when W EH1 N
-whenever W EH0 N EH1 V ER0
-where W EH1 R
-wherever W EH0 R EH1 V ER0
-whether W EH1 DH ER0
-which W IH1 CH
-while W AY1 L
-whisper W IH1 S P ER0
-white W AY1 T
-who HH UW1
-whoa W OW1
-whole HH OW1 L
-whom HH UW1 M
-whose HH UW1 Z
-why W AY1
-wide W AY1 D
-wife W AY1 F
-wild W AY1 L D
-will W IH1 L
-win W IH1 N
-wind W IH1 N D
-window W IH1 N D OW0
-winter W IH1 N T ER0
-wish W IH1 SH
-with W IH1 TH
-within W IH0 DH IH1 N
-without W IH0 DH AW1 T
-wives W AY1 V Z
-woke W OW1 K
-wolf W UH1 L F
-wolves W UH1 L V Z
-woman W UH1 M AH0 N
-women W IH1 M AH0 N
-won W AH1 N
-won't W OW1 N T
-wonder W AH1 N D ER0
-wonderful W AH1 N D ER0 F AH0 L
-wood W UH1 D
-word W ER1 D
-wore W AO1 R
-work W ER1 K
-world W ER1 L D
-worn W AO1 R N
-worry W ER1 IY0
-worse W ER1 S
-worst W ER1 S T
-would W UH1 D
-wouldn't W UH1 D AH0 N T
-wow W AW1
-write R AY1 T
-written R IH1 T AH0 N
-wrong R AO1 NG
-wrote R OW1 T
-yard Y AA1 R D
-yay Y EY1
-yeah Y AE1
-year Y IH1 R
-yellow Y EH1 L OW0
-yep Y EH1 P
-yes Y EH1 S
-yesterday Y EH1 S T ER0 D EY2
-yet Y EH1 T
-yo Y OW1
-you Y UW1
-you're Y UH1 R
-young Y AH1 NG
-your Y AO1 R
-yours Y UH1 R Z
-yourself Y UH0 R S EH1 L F
-zero Z IH1 R OW0
-zone Z OW1 N
-zoo Z UW1
-`;
-
-return {vocabulary};
-})();
-const words = (()=>{
-const {vocabulary}=dictionary;
-
-
-const phone = /^(?:[BDFGKLMNPRSTVWYZ]|CH|DH|HH|JH|NG|SH|TH|ZH|(?:AA|AE|AH|AO|AW|AY|EH|ER|EY|IH|IY|OW|OY|UH|UW)[012])$/;
-const vowel = (p) => /[012]$/.test(p);
-const fold = (word) => word.toLowerCase().replaceAll("’", "'");
-
-/** Parse CMUdict format, accepting either case and keeping the first reading. */
-function parseCMU(text) {
-  const entries = new Map();
-  for (const [i, line] of text.split(/\r?\n/).entries()) {
-    const row = line.replace(/\s*#.*$/, "").trim();
-    if (!row || row.startsWith(";;;")) continue;
-    const [spelling, ...phones] = row.split(/\s+/);
-    const key = fold(spelling).replace(/\(\d+\)$/, "");
-    if (!phones.length || !phones.every((p) => phone.test(p)))
-      throw new Error(`Invalid CMU pronunciation on line ${i + 1}: ${row}`);
-    if (!entries.has(key)) entries.set(key, phones);
+// One utterance is read once. Alternative pronunciations are part of
+// the inventory. Resolving a missing target must not re-read the text.
+function readLine(lang, input, dictionary, knownPhrases) {
+  if (typeof input!=="string" || !input.trim() || input.length>(lang==="ja"?360:500))
+    throw Error("Check the text and length.");
+  if (lang==="ja") {
+    const q=kanaRequest(input.normalize("NFC").replace(/[．。…]/gu,"。").replaceAll("，","、"));
+    const phrases=knownPhrases[q.text] ?? kanaPhrases(q.groups);
+    return {lang,text:q.text,parts:q.parts,phrases};
   }
-  return entries;
+  const text=input.normalize("NFC").trim();
+  if(lang==="en")return {lang,text,parts:GenesisEnglish.englishParts(text,dictionary)};
+  if(lang!=="es"&&lang!=="ca")throw Error("Unsupported language");
+  return {lang,text,parts:GenesisEnglish.romanceParts(text,lang)};
 }
 
-const lexicon = parseCMU(vocabulary);
-const small = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(" ");
-const tens = "zero ten twenty thirty forty fifty sixty seventy eighty ninety".split(" ");
-const scales = ["", "thousand", "million", "billion"];
-
-function cardinal(n) {
-  if (n < 20) return [small[n]];
-  if (n < 100) return [tens[Math.floor(n / 10)], ...(n % 10 ? [small[n % 10]] : [])];
-  const scale = n < 1000 ? 0 : Math.floor(Math.log10(n) / 3);
-  const divisor = scale ? 1000 ** scale : 100;
-  return [...cardinal(Math.floor(n / divisor)), scales[scale] || "hundred", ...(n % divisor ? cardinal(n % divisor) : [])];
-}
-
-function numberPhones(key) {
-  const [whole, fraction] = key.replace(/[-,]/g, "").split(".");
-  const digits = (s) => [...s].map((d) => small[d]);
-  const words = /^0\d/.test(whole) || whole.length > 12 ? digits(whole) : cardinal(Number(whole));
-  if (key.startsWith("-")) words.unshift("minus");
-  if (fraction) words.push("point", ...digits(fraction));
-  return words.flatMap((w) => lexicon.get(w));
-}
-
-// Keep punctuation on the preceding token. A line wrap within a paragraph
-// is whitespace and a blank line is a break.
-function tokenize(text) {
-  const tokens = [];
-  const pattern = /[A-Za-z]+(?:['’][A-Za-z]+)*|(?:(?<!\w)-)?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\n[ \t]*\n|\S/gu;
-  for (const [word] of text.replace(/\r\n?/g, "\n").matchAll(pattern)) {
-    if (/^(?:[a-z]|-?\d)/i.test(word)) {
-      tokens.push({ word, key: fold(word), after: "" });
-    } else if (!/^[.,:;?!…—–\n'"“”‘’()[\]{}-]/u.test(word)) {
-      throw new Error(`Unsupported English character: ${word}`);
-    } else if (tokens.length) {
-      const prev = tokens.at(-1);
-      if (/[.?!]/.test(word)) prev.after = word;
-      else if (word === "…") prev.after = ".";
-      else if (!prev.after && /[,;:—–\n]/.test(word)) prev.after = word[0];
-    }
-  }
-  return tokens;
-}
-
-// Local cues only. Ambiguous cases without a cue use the usual base form.
-function context(tokens, i) {
-  const { key, after } = tokens[i];
-  const prev = tokens[i - 1]?.after ? "" : tokens[i - 1]?.key;
-  const next = after ? "" : tokens[i + 1]?.key;
-  if (key === "record" || key === "present") {
-    const verb = /^(to|i|we|you|they|can|could|will|would|should|must|please|do|let's)$/.test(prev);
-    if (key === "record") return verb ? "R IH0 K AO1 R D" : "R EH1 K ER0 D";
-    return verb ? "P R IH0 Z EH1 N T" : "P R EH1 Z AH0 N T";
-  }
-  if (key === "live") {
-    const adj = /^(a|the|are|is|was|were|go|going|it's|we're)$/.test(prev)
-      || /^(show|concert|music|broadcast|stream|radio)$/.test(next);
-    return adj ? "L AY1 V" : "L IH1 V";
-  }
-  if (key === "read") {
-    if (/^(have|has|had|already|yesterday|i've|we've|they've|you've)$/.test(prev)) return "R EH1 D";
-    for (let j = i; j < Math.min(tokens.length, i + 6) && !tokens[j].after; j++)
-      if (tokens[j + 1]?.key === "yesterday") return "R EH1 D";
-    return "R IY1 D";
-  }
-}
-
-function sEnding(last) {
-  if (["S", "Z", "SH", "ZH", "CH", "JH"].includes(last)) return ["IH0", "Z"];
-  return ["P", "T", "K", "F", "TH"].includes(last) ? ["S"] : ["Z"];
-}
-
-function pastEnding(last) {
-  if (last === "T" || last === "D") return ["IH0", "D"];
-  return ["P", "K", "F", "TH", "S", "SH", "CH"].includes(last) ? ["T"] : ["D"];
-}
-
-function derive(key, lookup) {
-  const match = /^(.+?)(n't|'s|'m|'ve|'ll|'re|'d|s|ed|ing)$/.exec(key);
-  if (!match) return;
-  const [, base, suffix] = match;
-  const stems = [base];
-  if (suffix === "s" && base.endsWith("e")) stems.push(base.slice(0, -1));
-  if (key.endsWith("ies") || key.endsWith("ied")) stems.push(key.slice(0, -3) + "y");
-  if (suffix === "ed" || suffix === "ing") {
-    stems.push(base + "e");
-    if (/(.)\1$/.test(base)) stems.push(base.slice(0, -1));
-  }
-  const root = stems.map(lookup).find(Boolean);
-  if (!root) return;
-  const last = root.at(-1);
-  const ending = {
-    s: sEnding(last), "'s": sEnding(last), ed: pastEnding(last), ing: ["IH0", "NG"],
-    "'m": ["M"], "'ve": ["V"], "'ll": ["L"], "'re": ["R"], "'d": ["D"], "n't": ["AH0", "N", "T"],
-  };
-  return [...root, ...ending[suffix]];
-}
-
-const letters = [
-  "EY1", "B IY1", "S IY1", "D IY1", "IY1", "EH1 F", "JH IY1", "EY1 CH", "AY1",
-  "JH EY1", "K EY1", "EH1 L", "EH1 M", "EH1 N", "OW1", "P IY1", "K Y UW1",
-  "AA1 R", "EH1 S", "T IY1", "Y UW1", "V IY1", "D AH1 B AH0 L Y UW0", "EH1 K S", "W AY1", "Z IY1",
-];
-const spell = (key) => [...key].flatMap((c) => letters[c.charCodeAt(0) - 97].split(" "));
-
-// Approximate grapheme-to-phone fallback. Scan longest groups first,
-// assign stress to the first nucleus, and preserve consonant clusters.
-const groups = {
-  tion: "SH AH0 N", sion: "ZH AH0 N", igh: "AY", tch: "CH", dge: "JH",
-  sh: "SH", ch: "CH", th: "TH", ng: "NG", ph: "F", wh: "W", ck: "K", qu: "K W",
-  ee: "IY", ea: "IY", oo: "UW", ai: "EY", ay: "EY", ey: "EY", oa: "OW", ow: "AW",
-  ou: "AW", oi: "OY", oy: "OY", aw: "AO", au: "AO", ar: "AA R", or: "AO R",
-  ir: "ER", er: "ER", ur: "ER", ew: "Y UW",
-  a: "AE", b: "B", c: "K", d: "D", e: "EH", f: "F", g: "G", h: "HH", i: "IH",
-  j: "JH", k: "K", l: "L", m: "M", n: "N", o: "AA", p: "P", q: "K", r: "R",
-  s: "S", t: "T", u: "AH", v: "V", w: "W", x: "K S", y: "Y", z: "Z",
-};
-const longVowels = { a: "EY", e: "IY", i: "AY", o: "OW", u: "Y UW" };
-
-function guess(key) {
-  const phones = [];
-  let stressed = false;
-  for (let i = 0; i < key.length;) {
-    const c = key[i], next = key[i + 1];
-    let width = 1, sounds;
-    if (i === 0 && /^(kn|wr|gn)/.test(key)) { i++; continue; }
-    if (c === "e" && stressed && !next) break;
-    if (c === "y" && !next) sounds = stressed ? "IY" : "AY";
-    else if ((c === "c" || c === "g") && /^[eiy]$/.test(next)) sounds = c === "c" ? "S" : "JH";
-    else if (longVowels[c] && i === key.length - 3 && /[^aeiou]e$/.test(key)) sounds = longVowels[c];
-    else {
-      width = Math.min(4, key.length - i);
-      while (width > 1 && !groups[key.slice(i, i + width)]) width--;
-      sounds = groups[key.slice(i, i + width)];
-      if (width === 1 && next === c && !longVowels[c]) width++;
-    }
-    for (const sound of sounds.split(" ")) {
-      if (phone.test(sound)) phones.push(sound);
-      else {
-        phones.push(sound + (stressed ? "0" : "1"));
-        stressed = true;
-      }
-    }
-    i += width;
-  }
-  return phones.some(vowel) ? phones : spell(key);
-}
-
-/** Return one inspectable pronunciation per spoken token. Strict mode
- * rejects unknown spellings instead of applying the approximate rules.
- * Pass an edited Set of normalized dictionary keys to pin those readings
- * even where local context would normally override a dictionary entry. */
-function readEnglish(text, { dictionary, edited, strict = false } = {}) {
-  const tokens = tokenize(text);
-  const lookup = (key) => dictionary?.get(key) ?? lexicon.get(key);
-  const pinned = (key) => edited?.has(key) && dictionary?.has(key);
-  const words = tokens.map(({ word, key, after }, i) => {
-    const result = (source, phones) => {
-      if (!phones.length || !phones.every((p) => phone.test(p)))
-        throw new Error(`Invalid English pronunciation: ${word}`);
-      return { word, phones, source, after };
-    };
-    if (pinned(key)) return result("cmu", [...dictionary.get(key)]);
-    if (/^-?\d/.test(key)) return result("number", numberPhones(key));
-    const special = context(tokens, i);
-    if (special) return result("context", special.split(" "));
-    const exact = lookup(key);
-    if (exact) return result(dictionary?.has(key) ? "cmu" : "lexicon", [...exact]);
-    if (/^[A-Z]{1,5}$/.test(word)) return result("letters", spell(key));
-    const derived = derive(key, lookup);
-    if (derived) return result("morphology", derived);
-    if (strict) throw new Error(`Unknown English word: ${word}`);
-    return result("guess", guess(key.replaceAll("'", "")));
-  });
-  for (const [i, { key, after }] of tokens.entries()) {
-    if (key === "the" && !pinned(key) && !after && vowel(words[i + 1]?.phones[0])) {
-      words[i].phones = ["DH", "IY0"];
-      words[i].source = "context";
-    }
-  }
-  return words;
-}
-
-return {readEnglish};
-})();
-const english = (()=>{
-const {readEnglish}=words;
 // The lexicon supplies pronunciations and stress, never a second voice.
 // These are broad correspondences, not measured cross-language equivalences.
 // Keep the original phones and distinguish an explicitly lossy projection.
@@ -18935,307 +17061,57 @@ const approximate = {
   EY: ["e", "i"], OW: ["o", "u"], OY: ["o", "i"],
 };
 
-function englishReading(text, { A }, allowApproximation = false, pronunciations) {
-  if (typeof text !== "string" || !text.length || text.length > 360 || typeof allowApproximation !== "boolean")
-    throw Error("Invalid English reading");
-  const words = readEnglish(text, { ...pronunciations, strict: !allowApproximation });
-  if (!words.length) throw Error("Empty English reading");
-  const parts = [], expected = [], absent = new Set(), lossy = new Set();
-  let run = [], cursor = 0;
-  for (const [wordIndex, { word, phones, after, source }] of words.entries()) {
-    const start = text.indexOf(word, cursor);
-    if (start < 0) throw Error("Invalid word span");
-    cursor = start + word.length;
-    expected.push({
-      name: word, part: wordIndex, group: parts.length,
-      from: byteLength(text.slice(0, start)), to: byteLength(text.slice(0, cursor)),
+function resolvePhones(reading, model) {
+  const {lang,parts}=reading, {A}=model;
+  const has=s=>Object.hasOwn(A.targets,s);
+  const notes=reading.phrases && accent.infer(reading.phrases,model.moraPlan.weights);
+  let i=0;
+  const resolved=parts.map(({run,bound})=>({bound,run:run.flatMap(e=>{
+    const note=notes?.[i];
+    const english=lang==="en";
+    if(english) {
+      const {phone,stress}=e;
+      const key="en:"+phone, variant=key+(stress===0?"0":e.isCoda?"-coda":"");
+      const candidates=has(variant)?[variant]:has(key)?[key]:common[phone]?[common[phone]]:approximate[phone];
+      if(!candidates?.length)throw Error("Unknown English sound "+phone);
+      return candidates.map((requested,segment)=>({
+        ...e, requested,spelling:requested,segment,long:0,acc:stress===1&&segment===0,
+        nucleus:stress!=null&&requested!=="r",approximate:!has(key)&&!common[phone]
+      }));
+    }
+    const s=e.requested;
+    const core=/^(?:[aiueoN]|cl)$/.test(s);
+    const prior=notes?.[i-1];
+    if(core)i+=1+(e.long||0);
+    // Compound onsets are one logical phone. Resolve against available
+    // targets, preserving both sounds when a joint target is absent.
+    const pieces=has(s)?[s]:e.pieces??(s==="br"?["h"]:[s]);
+    return pieces.map((spelling,segment)=>{
+      let requested=spelling;
+      if(note && core) {
+        if(spelling===note.v.toLowerCase() && /^[IU]$/.test(note.v) && has(note.v))requested=note.v;
+        if(spelling==="u" && note.v==="o" && e.kana==="う" && prior?.v==="o")requested="o";
+      }
+      return {...e,requested,spelling,note,segment,logical:s,word:reading.text,
+        wordIndex:lang==="ja"?undefined:0,source:lang==="ja"?"kana":lang+" approx",
+        nucleus:core&&spelling!=="cl",long:e.long||0,acc:!!e.acc};
     });
-    for (const [phoneIndex, phone] of phones.entries()) {
-      const key = phone.replace(/[012]$/, "");
-      const stress = key === phone ? null : Number(phone.at(-1));
-      const shared = common[key];
-      const symbols = shared ? [shared] : approximate[key];
-      if (!symbols) throw Error("Unsupported phone " + phone);
-      if (!shared) lossy.add(key);
-      for (const [segment, requested] of symbols.entries()) {
-        const count = A.counts[requested]?.n ?? A.counts[requested];
-        if (!Object.hasOwn(A.targets, requested) || !Number.isSafeInteger(count) || count < 1) absent.add(requested);
-        const nucleus = stress !== null && requested !== "r";
-        run.push({
-          requested, spelling: requested, long: 0, acc: stress === 1 && segment === 0,
-          nucleus, word, wordIndex, phone, phoneIndex, source, segment, stress, approximate: !shared,
-        });
-      }
-    }
-    if (after || wordIndex === words.length - 1) {
-      parts.push({ run, bound: after });
-      run = [];
-    }
-  }
-  if (absent.size) throw Error("Missing speaker targets: " + [...absent].join(", "));
-  if (lossy.size && !allowApproximation) throw Error("Requires approximation: " + [...lossy].join(", "));
-  return { parts, expected };
+  })}));
+  if(notes && notes.length!==i)throw Error("Incompatible reading");
+  return {parts:resolved,notes};
 }
 
-// Mark complete words on the actual directed clock. In particular the last
-// stop in 'eat' belongs to that word even when 'tea' immediately follows it.
-function alignWords(expected, score) {
-  const marks = [], gaps = [];
-  let cursor = 0;
-  for (const e of score.events) {
-    if (e.lo !== cursor || !(e.hi > e.lo)) throw Error("Invalid English clock");
-    cursor = e.hi;
-    if (e.group < 0) {
-      gaps.push([e.lo, e.hi]);
-      continue;
-    }
-    const m = expected[e.wordIndex];
-    if (!m || e.focusIndex !== m.part || e.group !== m.group || e.word !== m.name || e.symbol !== e.requested)
-      throw Error("Incompatible English reading");
-    if (e.wordIndex === marks.length) marks.push({ ...m, start: e.lo, end: e.lo });
-    const mark = marks.at(-1);
-    if (mark.part !== e.wordIndex || mark.end !== e.lo) throw Error("Invalid word boundary");
-    mark.end = e.hi;
-    if (e.nucleus && mark.cEnd === undefined) {
-      mark.cEnd = e.lo;
-      mark.centre = Math.floor((e.lo + e.hi) / 2);
-    }
-  }
-  if (marks.length !== expected.length || cursor !== score.frames.length || marks.some(m => m.centre == null))
-    throw Error("Incomplete word or missing nucleus");
-  return { marks, gaps };
+function planLine(reading, rules) {
+  const {model,unit}=rules;
+  const {parts,notes}=resolvePhones(reading,model);
+  const table=notes?{...model,moraNotes:notes}:model;
+  const {score,state}=planner.planUtterance(reading.text,{model:table,unit},{reading:parts},{focus:null});
+  if(!score.events.some(e=>e.group>=0 && e.spelling!=="cl"))throw Error("No phones");
+  vowels.expressVowels(score,state,unit,model.vesselResidual && vowels.vesselDb(model.vesselResidual));
+  return score;
 }
 
-return {englishReading,alignWords};
-})();
-const station = (()=>{
-const {expressVowels,vesselDb}=vowels, {englishReading,alignWords}=english, {encode132}=encoder, {planUtterance}=planner;
-// The station, not the dialogue simulator, owns the text, channel and floor.
-// Every mark comes from the same directed phone run as the sound.
-
-const separator = /^[、。，,.!?！？・… 　\t\r\n]$/u;
-const kana = /^[ぁ-ゖァ-ヶー]$/u;
-const kata = (s) => s.replace(/[ぁ-ゖ]/gu, (c) => String.fromCharCode(c.charCodeAt(0) + 96));
-const isCore = (e) => ["a", "i", "u", "e", "o", "N", "cl"].includes(e.spelling);
-
-function check(ok) {
-  if (!ok) throw Error("Station reading or timing mismatch");
-}
-
-function fields(value, keys) {
-  check(value && typeof value === "object" && !Array.isArray(value));
-  check(Object.keys(value).every((k) => keys.includes(k)));
-}
-
-// Check boundaries against the actual source string as well as the station's
-// independent mora array. Preserve UTF-8 byte offsets before folding punctuation.
-function source(text, moras) {
-  check(typeof text === "string" && text.length > 0 && text.length <= 360);
-  check(Array.isArray(moras) && moras.length > 0 && moras.length <= text.length);
-  let pos = 0,
-    byte = 0,
-    group = 0,
-    part = -1;
-  const marks = [];
-  while (pos < text.length) {
-    const ch = text[pos];
-    if (separator.test(ch)) {
-      group = marks.length ? marks.at(-1).group + 1 : 0;
-      byte += byteLength(ch);
-      pos++;
-      continue;
-    }
-    const name = moras[marks.length];
-    check(typeof name === "string" && name.length >= 1 && name.length <= 2);
-    const slice = text.slice(pos, pos + name.length);
-    check([...slice].every((x) => kana.test(x)) && kata(slice) === name);
-    if (name === "ー") {
-      const prev = marks.at(-1);
-      check(prev && prev.group === group && !["ッ", "ン"].includes(prev.name));
-    } else part++;
-    const from = byte;
-    byte += byteLength(slice);
-    pos += slice.length;
-    marks.push({ name, from, to: byte, part, group });
-  }
-  check(marks.length === moras.length);
-  return marks;
-}
-
-// In generate(), each hold appends U.centres[symbol] ticks to the
-// context-dependent nucleus *before* rounding its total. direct() then
-// stretches this single run. Project cumulative boundaries, never resample
-// the sound or independently round and accumulate individual durations.
-function nucleusCuts(e, U) {
-  const n = e.hi - e.lo,
-    before = e.baseHi - e.baseLo;
-  check(Number.isInteger(e.long) && e.long >= 0 && n >= 2 * (e.long + 1));
-  const centre = U.centres[e.symbol];
-  check(Number.isInteger(centre) && centre >= 2);
-  const first = before - e.long * centre;
-  check(first >= 2);
-  const cuts = [e.lo];
-  for (let i = 0; i < e.long; i++) {
-    const at = e.lo + Math.round(((first + i * centre) * n) / before);
-    check(at >= cuts.at(-1) + 2);
-    cuts.push(at);
-  }
-  check(e.hi >= cuts.at(-1) + 2);
-  cuts.push(e.hi);
-  return cuts;
-}
-
-function align(expected, score, U) {
-  const marks = [],
-    gaps = [];
-  let cursor = 0,
-    lead = null,
-    part = 0;
-  for (const e of score.events) {
-    check(e.lo === cursor && Number.isInteger(e.hi) && e.hi > e.lo);
-    cursor = e.hi;
-    if (e.group < 0) {
-      check(!lead && e.hi - e.lo === e.baseHi - e.baseLo);
-      gaps.push([e.lo, e.hi]);
-      continue;
-    }
-    const m = expected[marks.length];
-    check(m && part === e.focusIndex && m.part === part && m.group === e.group && m.name === kata(e.kana));
-    // A substitute can keep the same number of marks while losing a
-    // consonant distinction. Reject the whole line before making a packet.
-    if (e.symbol !== e.requested) throw Error("Missing exact phone in station voice");
-    if (!isCore(e)) {
-      check(e.hi - e.lo === e.baseHi - e.baseLo);
-      if (lead) {
-        const labial = e.spelling === "w" && ["k", "g"].includes(lead.spelling) && /^[クグ][ァィェォ]$/u.test(m.name);
-        check((e.spelling === "y" || labial) && lead.hi === e.lo && lead.group === e.group);
-        lead = { lo: lead.lo, hi: e.hi, group: lead.group };
-      } else lead = e;
-      continue;
-    }
-    if (e.spelling === "cl" || e.spelling === "N") {
-      check(!lead && !e.long && m.name === (e.spelling === "cl" ? "ッ" : "ン"));
-      if (e.spelling === "cl") check(e.hi - e.lo === e.baseHi - e.baseLo);
-    }
-    if (lead) check(lead.hi === e.lo && lead.group === e.group);
-    const cuts = nucleusCuts(e, U);
-    for (let j = 0; j <= e.long; j++) {
-      const mark = expected[marks.length];
-      check(mark && mark.part === part && mark.group === e.group && (j === 0 || mark.name === "ー"));
-      const cEnd = cuts[j],
-        end = cuts[j + 1];
-      const start = j === 0 && lead ? lead.lo : cEnd;
-      const centre = cEnd + Math.floor((end - cEnd) / 2);
-      check(start <= cEnd && cEnd < centre && centre < end);
-      if (marks.length) {
-        const prev = marks.at(-1);
-        check(prev.group === mark.group ? prev.end === start : prev.end < start);
-      }
-      marks.push({ ...mark, start, cEnd, centre, end });
-    }
-    part++;
-    lead = null;
-  }
-  check(!lead && marks.length === expected.length && cursor === score.frames.length);
-  check(part === score.names.length && gaps.length === marks.at(-1).group + 2);
-  return { marks, gaps };
-}
-
-// The pooled phone includes voicing carried in from a preceding vowel. At a
-// known silent boundary use the same phone's friction, on the same clock.
-// The 7 samples of A.targets run from 5% to 95% in 15-point steps.
-function friction(score, A) {
-  const fricativeFrames = new Set();
-  for (const e of score.events) {
-    const { symbol, prev, lo, hi } = e;
-    const initialSh = prev === "#" && symbol === "sh";
-    if (!initialSh && !(prev === "#" && symbol === "s") && !(prev === "cl" && symbol === "sh")) continue;
-    if (symbol !== e.requested || !(A.pairs?.[prev + "|" + symbol] > 0)) continue;
-    const target = A.targets[symbol];
-    // Require an aperiodic centre in this voice. Never borrow another phone.
-    if (!target[3].slice(129, 134).every((x) => x >= 0.9999)) continue;
-    for (let i = lo; i < hi; i++) {
-      const p = (i - lo + 0.5) / (hi - lo);
-      // The onset fit is exploratory. Initial sh starts
-      // at full friction. The other two contexts keep a rising edge. Rejoin
-      // the ordinary phone trajectory at its midpoint without a time cut.
-      const phase = p >= 0.5 ? p : initialSh ? 0.5 : Math.min(p + 0.2, 0.5);
-      const x = Math.min(6, Math.max(0, (phase - 0.05) / 0.15));
-      const j = Math.min(5, Math.floor(x));
-      const frame = score.frames[i], row = frame.row.slice();
-      for (let k = 0; k < 129; k++) {
-        const a = target[j][k];
-        row[k] = a + (target[j + 1][k] - a) * (x - j);
-      }
-      // Reallocate the existing power budget to the residual before encoding.
-      // Preserve height, level and the phase advance into the vowel.
-      row.fill(1, 129, 134);
-      score.frames[i] = { ...frame, row };
-      fricativeFrames.add(i);
-    }
-  }
-  return fricativeFrames;
-}
-
-function planLine(request, { model, unit }, format = "fs01", readNotes = globalThis.kanaNotes) {
-  const english = request?.lang === "en";
-  fields(request, english ? ["text", "lang", "direction", "allowApproximation", "pronunciations"] : ["text", "moras", "direction"]);
-  const { text, moras, direction = {} } = request;
-  if (english) check(format === "fs01");
-  const { expected, parts: reading } = english
-    ? englishReading(text, model, request.allowApproximation, request.pronunciations)
-    : { expected: source(text, moras) };
-  fields(direction, ["want", "doubt", "arousal", "valence", "focus"]);
-  for (const x of Object.values(direction)) check(Number.isFinite(x));
-  let focus = null;
-  if (Object.hasOwn(direction, "focus")) {
-    const m = expected[direction.focus];
-    check(Number.isInteger(direction.focus) && m && !["ッ", "ー"].includes(m.name));
-    focus = m.part;
-  }
-  // Use the selected cassette’s fitted rules. Never
-  // mutate the loaded model or accept notes via a station request.
-  const annotated = Object.hasOwn(model, "moraPlan");
-  let vessel;
-  if (Object.hasOwn(model, "vesselResidual")) {
-    check(annotated && format === "fs01");
-    vessel = vesselDb(model.vesselResidual);
-  }
-  if (annotated) {
-    check(format === "fs01");
-    // A Japanese accent phrase analyzer cannot assign notes to English
-    // words. English uses the measured U/P tables and explicit stress.
-    if (!english) model = { ...model, moraNotes: model.moraNotes ?? readNotes(text, moras, model.moraPlan) };
-    else check(model.moraPlan?.version === 1 && model.moraPlan.weights?.u && model.moraPlan.weights?.p);
-  }
-  const { score, state } = planUtterance(
-    english ? text : text.replaceAll("…", "。"), { model, unit }, { station: true, reading }, { ...direction, focus },
-  );
-  if (!score.events.some((e) => isCore(e) && e.spelling !== "cl")) throw Error("No vocal nucleus");
-  const fricativeFrames = format === "fs01" && !annotated ? friction(score, model.A) : undefined;
-  if (annotated && format === "fs01") expressVowels(score, state, unit, vessel);
-  return { expected, score, state, fricativeFrames };
-}
-
-function compileLine(request, voice, format = "fs01", readNotes) {
-  const { expected, score, state, fricativeFrames } = planLine(request, voice, format, readNotes);
-  const { marks, gaps } = request.lang === "en"
-    ? alignWords(expected, score)
-    : align(expected, score, voice.model.U);
-  if (format !== "fs01") throw Error("Unknown station format");
-  const fs01 = encode132(score.frames);
-  return { fs01, marks, gaps, score, state, fricativeFrames };
-}
-
-return {compileLine,planLine};
-})();
-globalThis.AieruCore = Object.freeze({
-  ...station, ...encoder, ...accent, ...kana, ...words,
-  split(text, targets = {}) { return phonology.split(text, targets); },
-  kanaParts(text, model, variants = false, station = true) {
-    return phonology.kanaParts(text, model, variants, station);
-  }
-});
+globalThis.GenesisPlanner=Object.freeze({readLine,planLine,split:phonology.split});
 })();
 
 ;(() => {
@@ -19249,8 +17125,7 @@ globalThis.AieruCore = Object.freeze({
   const quiet = new Set(["k", "ky", "kw", "s", "sh", "t", "ty", "ch", "ts", "h", "hy", "f", "p", "py"]);
   const error = (ja, en) => { throw Object.assign(new Error(ja), {ja, en}); };
 
-  function groups(text) {
-    const parts = globalThis.AieruCore.split(text.replaceAll("…", "。"));
+  function groups(parts) {
     return parts.map(({run, bound}) => {
       const items = [];
       let onset = "";
@@ -19277,7 +17152,7 @@ globalThis.AieruCore = Object.freeze({
       .normalize("NFC").replaceAll("．", "。").replace(/\s+/gu, " ");
     if (!text || text.length > 360)
       error("かなで360文字まで入力してください。", "Enter up to 360 characters in kana.");
-    if (/[^ぁ-ゖァ-ヶー、。，,.!?！？・… ]/u.test(text))
+    if (/[^ぁ-ゖァ-ヶー、。，,.!?！？・…'’ ]/u.test(text))
       error("漢字や英数字は、ひらがなかカタカナに直してください。", "Use hiragana, katakana and punctuation only.");
 
 
@@ -19285,13 +17160,13 @@ globalThis.AieruCore = Object.freeze({
       error("「ー」は母音のあとに入れてください。", "A long mark needs a preceding vowel.");
     if (!/[^っッー、。，,.!?！？・… ]/u.test(text))
       error("母音のあるかなか「ん」を入れてください。", "Include a vowel or ん.");
-    let parsed;
-    try { parsed = groups(text); }
+    let parsed,parts;
+    try { parts=GenesisPlanner.split(text,{}); parsed=groups(parts); }
     catch (e) {
       if (e.ja || !(e instanceof Error)) throw e;
       error("小さい文字の組み合わせや、かなの読みを確認してください。", "Check the kana spelling and small kana combinations.");
     }
-    return {text, moras: parsed.flatMap(g => g.items.map(m => m.text))};
+    return {text,parts,groups:parsed};
   };
 
   function devoice(items) {
@@ -19331,11 +17206,9 @@ globalThis.AieruCore = Object.freeze({
     return n;
   }
 
-  globalThis.kanaNotes = function kanaNotes(text, moras, plan) {
+  globalThis.kanaPhrases = function kanaPhrases(groups) {
     const phrases = [];
-    let pos = 0;
-    for (const {items, bound} of groups(text)) {
-      for (const item of items) if (moras[pos++] !== item.text) throw Error("Incompatible reading");
+    for (const {items,bound} of groups) {
       devoice(items);
       while (items.length) {
         const ms = items.splice(0, cut(items));
@@ -19343,9 +17216,8 @@ globalThis.AieruCore = Object.freeze({
       }
       phrases.at(-1).pause_mora = true;
     }
-    if (pos !== moras.length) throw Error("Incompatible reading");
     phrases.at(-1).pause_mora = false;
-    return globalThis.AieruCore.infer(phrases, plan.weights);
+    return phrases;
   };
 })();
 
@@ -19800,9 +17672,9 @@ const oldJapanese = {
   const detail = r => hzText(r)+" · "+r.durationMs+" ms";
   function light(row,language) {
     if (row===eventRow) return;
-    if(eventRow?.lang==="en"&&eventRow.symbol)cells.get("ja:"+eventRow.symbol)?.button.classList.remove("on");
+    if(eventRow?.lang==="en"&&eventRow.symbol&&eventRow.symbol!==eventRow.phone)cells.get("ja:"+eventRow.symbol)?.button.classList.remove("on");
     eventRow=row;
-    if(row?.lang==="en"&&row.symbol)cells.get("ja:"+row.symbol)?.button.classList.add("on");
+    if(row?.lang==="en"&&row.symbol&&row.symbol!==row.phone)cells.get("ja:"+row.symbol)?.button.classList.add("on");
     sayEvent(row);
     const cell = row && cells.get(keyFor(row,language));
     if (lit) lit.button.classList.remove("on");
@@ -20067,7 +17939,7 @@ const oldJapanese = {
     render();
   };
 
-const tapeFits=[{"schema":"genesis.vessel.v1","name":"custom_voice","description":"Blindly extracted genesis.vessel.v1 (0 KB audio stored)","S":{"lambda":0.78291,"dAlpha":-1.2,"c0":0,"cavityCos":[-1.6,-1.6,1.6,-1.6],"cavitySin":[-1.6,-1.6,1.2773,1.6],"sigmaScale":[0.5291,1.5044,2,0.9854,0.9937],"depthScale":1},"P":{"pitchRangeScale":0.93262,"pitchMeanSt":-10.0856,"slopeSt":-0.1753,"bowSt":-0.4035,"endingSt":-0.1408,"levelShiftDb":0,"endingFeatherDb":-4.6262},"U":{"logSpeed":-0.21841,"vowelTilt":0.05555,"pauseScale":0.22314,"finalLengthening":-0.09324},"A":{"coarticulationLogit":-0.22328,"releaseGainDb":0.8943,"endingBreathLogit":0}},{"schema":"genesis.vessel.v1","name":"custom_voice","description":"Blindly extracted genesis.vessel.v1 (0 KB audio stored)","S":{"lambda":0.89834,"dAlpha":-1.2,"c0":0,"cavityCos":[-1.242,-1.4965,1.6,-1.5538],"cavitySin":[-1.1935,-1.6,0.7992,1.4063],"sigmaScale":[0.45,0.6643,1.7727,0.8661,0.8657],"depthScale":1},"P":{"pitchRangeScale":1.05687,"pitchMeanSt":5.1918,"slopeSt":-0.9677,"bowSt":0.2834,"endingSt":-0.591,"levelShiftDb":0,"endingFeatherDb":2.0346},"U":{"logSpeed":-0.24609,"vowelTilt":0.13031,"pauseScale":0.18232,"finalLengthening":0.23645},"A":{"coarticulationLogit":-0.36627,"releaseGainDb":1.124,"endingBreathLogit":0}},{"schema":"genesis.vessel.v1","name":"custom_voice","description":"Blindly extracted genesis.vessel.v1 (0 KB audio stored)","S":{"lambda":0.88751,"dAlpha":-1.2,"c0":0,"cavityCos":[-1.2321,-1.4777,1.6,-1.6],"cavitySin":[-1.1332,-1.6,0.8703,1.3647],"sigmaScale":[0.45,1.0379,2,0.9634,0.9223],"depthScale":1},"P":{"pitchRangeScale":0.86806,"pitchMeanSt":-0.9843,"slopeSt":0.1991,"bowSt":-0.2158,"endingSt":0.0634,"levelShiftDb":0,"endingFeatherDb":-5},"U":{"logSpeed":-0.16027,"vowelTilt":0.21752,"pauseScale":0.31845,"finalLengthening":-0.0889},"A":{"coarticulationLogit":-0.21056,"releaseGainDb":-2.0127,"endingBreathLogit":0}},{"schema":"genesis.vessel.v1","name":"custom_voice","description":"Blindly extracted genesis.vessel.v1 (0 KB audio stored)","S":{"lambda":0.91288,"dAlpha":-1.2,"c0":0,"cavityCos":[-1.1493,-1.3957,1.6,-1.5178],"cavitySin":[-1.053,-1.6,0.7748,1.1935],"sigmaScale":[0.45,1.3798,2,0.8967,0.9088],"depthScale":1},"P":{"pitchRangeScale":1.14216,"pitchMeanSt":1.4862,"slopeSt":-1.5,"bowSt":0.2841,"endingSt":-0.3366,"levelShiftDb":0,"endingFeatherDb":2.1681},"U":{"logSpeed":-0.2281,"vowelTilt":-0.09059,"pauseScale":-0.28768,"finalLengthening":-0.01055},"A":{"coarticulationLogit":-0.53333,"releaseGainDb":2.2,"endingBreathLogit":0}}];
+const tapeFits=[{"schema":"genesis.vessel.v1","name":"custom_voice","description":"Blindly extracted genesis.vessel.v1 (0 KB audio stored)","S":{"lambda":0.76751,"dAlpha":-1.2,"c0":0,"cavityCos":[-1.6,-1.6,1.6,-1.6],"cavitySin":[-1.6,-1.6,1.3015,1.6],"sigmaScale":[0.7106,2,2,0.9926,1.0022],"depthScale":1},"P":{"pitchRangeScale":0.94336,"pitchMeanSt":-10.7012,"slopeSt":0.1709,"bowSt":0.4137,"endingSt":-0.0042,"levelShiftDb":0,"endingFeatherDb":-1.4846},"U":{"logSpeed":-0.28343,"vowelTilt":-0.01972,"pauseScale":0.42199,"finalLengthening":-0.09324},"A":{"coarticulationLogit":-0.09586,"releaseGainDb":-0.2042,"endingBreathLogit":0}},{"schema":"genesis.vessel.v1","name":"custom_voice","description":"Blindly extracted genesis.vessel.v1 (0 KB audio stored)","S":{"lambda":0.95555,"dAlpha":-1.2,"c0":0,"cavityCos":[-0.9139,-1.0869,1.6,-1.1487],"cavitySin":[-0.8846,-1.6,0.5451,0.9737],"sigmaScale":[0.45,0.7182,2,0.8765,0.8062],"depthScale":1},"P":{"pitchRangeScale":0.91878,"pitchMeanSt":5.0398,"slopeSt":-0.0838,"bowSt":-0.4054,"endingSt":-0.2467,"levelShiftDb":0,"endingFeatherDb":-0.9673},"U":{"logSpeed":-0.17367,"vowelTilt":0.07543,"pauseScale":0.5,"finalLengthening":0.26385},"A":{"coarticulationLogit":-0.13089,"releaseGainDb":-0.7668,"endingBreathLogit":0}},{"schema":"genesis.vessel.v1","name":"custom_voice","description":"Blindly extracted genesis.vessel.v1 (0 KB audio stored)","S":{"lambda":0.94235,"dAlpha":-1.09296,"c0":0,"cavityCos":[-0.9275,-1.0986,1.6,-1.2876],"cavitySin":[-0.8389,-1.6,0.6351,0.9399],"sigmaScale":[0.45,1.0749,2,0.9483,0.9386],"depthScale":1},"P":{"pitchRangeScale":0.85135,"pitchMeanSt":-1.5375,"slopeSt":0.1303,"bowSt":0.4165,"endingSt":-0.0498,"levelShiftDb":0,"endingFeatherDb":-3.2078},"U":{"logSpeed":-0.1571,"vowelTilt":0.16175,"pauseScale":0.5,"finalLengthening":-0.17229},"A":{"coarticulationLogit":-0.01644,"releaseGainDb":-3.0687,"endingBreathLogit":0}},{"schema":"genesis.vessel.v1","name":"custom_voice","description":"Blindly extracted genesis.vessel.v1 (0 KB audio stored)","S":{"lambda":0.91101,"dAlpha":-1.2,"c0":0,"cavityCos":[-1.1158,-1.3111,1.6,-1.5283],"cavitySin":[-1.0349,-1.6,0.7813,1.252],"sigmaScale":[0.4708,2,2,0.9376,0.9096],"depthScale":1},"P":{"pitchRangeScale":1.09059,"pitchMeanSt":0.8537,"slopeSt":-0.4789,"bowSt":0.2553,"endingSt":-0.0285,"levelShiftDb":0,"endingFeatherDb":-1.4969},"U":{"logSpeed":-0.316,"vowelTilt":-0.30524,"pauseScale":0,"finalLengthening":-0.16223},"A":{"coarticulationLogit":-0.26666,"releaseGainDb":2.2,"endingBreathLogit":0}}];
 let lastTalk=null, flashTimer;
 const rackCells=[...document.querySelectorAll("#voices input")];
 const traits={
@@ -20081,12 +17953,14 @@ const tapeNames={
  t0:["低め","Deep"],t1:["高め","High"],t2:["ふんわり","Airy"],t3:["きびきび","Brisk"],
  mellow:["まろやか","Mellow"],bounce:["はずむ","Bounce"],personal:["マイボイス","My voice"]
 };
-function sourceDoc(id){
- if(id==="personal")return personal;
- if(id==="aieru")return laws[depth].profile;
- if(/^t[0-3]$/.test(id))return tapeFits[+id[1]];
- return GenesisTable.voices[id];
-}
+let instrument;
+const sources={
+  get personal(){return {profile:personal}},
+  get aieru(){return laws[depth]},
+  ...Object.fromEntries(tapeFits.map((profile,i)=>["t"+i,{profile}])),
+  ...Object.fromEntries(Object.entries(GenesisTable.voices).map(([id,profile])=>[id,{profile}]))
+};
+function sourceDoc(id){return sources[id].profile}
 function column(trait){
  return rackCells.filter(c=>c.parentElement.dataset.col===trait&&c.checked).map(c=>c.dataset.tape);
 }
@@ -20435,7 +18309,7 @@ function updateRecipe(){
       if (!cell) return;
       const then=aligned && baseline.rows[i], use={now,then};
       cell.uses.push(use);
-      const shaped=now.lang==="en"&&now.symbol&&cells.get("ja:"+now.symbol);
+      const shaped=now.lang==="en"&&now.symbol!==now.phone&&now.symbol&&cells.get("ja:"+now.symbol);
       if(shaped){shaped.uses.push(use);if(then&&(then.colour!==now.colour||then.hz!==now.hz||then.durationMs!==now.durationMs))shaped.changed??=use;}
       if (then && (then.colour!==now.colour||then.hz!==now.hz || then.durationMs!==now.durationMs)) cell.changed??=use;
     });
@@ -20722,7 +18596,6 @@ function updateRecipe(){
       result = next;
     } catch (error) {
       status.textContent = (japanese?error.ja:error.en)||t(error.message);
-      if(error.message==="Invalid English reading"&&text.value.length>360)status.textContent=gt("あいえるたんの英語は1行360文字までです。","Aieru-tan reads up to 360 characters per English line.");
       if(lang==="akina"){
         if(!text.value.trim())status.textContent=gt("台詞を1つ以上入力してください。","Enter at least one line.");
         if(error.message.includes("Split text into phrases"))status.textContent=gt("台詞と間を合わせて60秒以内にしてください。","Keep lines and pauses within 60 seconds.");
@@ -21170,7 +19043,7 @@ function refreshDepth(){
  });
  $('#accentNote').textContent=[gt("あいえるたんの配合　","Aieru-tan shares · ")+shares.join("　"),
   uses("en")?gt("英語の学習音は日本語で近似。","Learned English sounds use Japanese approximations."):"",
-  uses("es")||uses("ca")?gt("スペイン語とカタルーニャ語は声の設定を反映。","Spanish and Catalan use voice profile controls."):""
+  uses("es")||uses("ca")?gt("スペイン語とカタルーニャ語も近似発音です。","Spanish and Catalan use approximate sounds too."):""
  ].filter(Boolean).join(" ");
 }
 
@@ -21189,6 +19062,7 @@ async function loadTables(){
   for(let i=0;i<raw.length;i++)arr[i]=raw.charCodeAt(i);
   const stream=new Blob([arr]).stream().pipeThrough(new DecompressionStream('gzip'));
   laws=await new Response(stream).json();
+  for(const table of Object.values(laws))table.reference=table.profile;
   pack.remove();
   button.disabled=false; updateRecipe();
  }catch(e){
@@ -21196,27 +19070,35 @@ async function loadTables(){
   status.textContent=gt('あいえるたんの規則を展開できません。新しいブラウザで開いてください。','Unable to unpack Aieru-tan. Use a current browser.');
  }
 }
-function fromNotes(source,moras,plan){
- const groups=phraseMap[source];
- return groups?AieruCore.infer(groups,plan.weights):kanaNotes(source,moras,plan);
+function cassetteRules(source,adjusted,cutest) {
+ const {model,unit,reference}={...(instrument??=GenesisEnglish.instrumentRules()),...source};
+ // A fitted phone table already includes its own reference voice.
+ // A scalar-only cassette is relative to the neutral instrument.
+ const base=reference;
+ const same=cutest===.75 && ["S","P","U","A"].every(k=>JSON.stringify(base[k])===JSON.stringify(adjusted[k]));
+ const op=same?null:GenesisEnglish.voiceAt(base,.75).inverse().then(GenesisEnglish.voiceAt(adjusted,cutest));
+ const shift=op?.coarticulationLogit;
+ return {model:shift?{...model,A:{...model.A,carryShift:shift}}:model,unit,op};
 }
 function changeFrames(score,delta){
+ if(!delta)return score;
  const {events,frames}=score,retimed=[],moved=[];
  const lastVowel=new Set();
  for(let j=events.length-1,seen=false;j>=0;j--){
   const s=events[j].symbol;
   if(s==='_')seen=false;
-  else if(!seen&&/^[aiueoIU]$/.test(s)){seen=true;lastVowel.add(j);}
+  else if(!seen&&events[j].nucleus){seen=true;lastVowel.add(j);}
  }
  for(const [index,e] of events.entries()){
   const s=e.symbol,rest=s==='_',duration=e.hi-e.lo;
-  const role=/^[aiueoIU]$/.test(s)?'nucleus':/^(m|n|r|y|w|N|my|ny|ry)$/.test(s)?'sonorant':'obstruent';
+  const role=e.nucleus?'nucleus':/^(m|n|r|y|w|N|my|ny|ry|en:(?:M|N|R|L|W|Y|NG))$/.test(s)?'sonorant':'obstruent';
   const count=Math.max(1,Math.round(duration*delta.durationScale({role,isPause:rest,isEdgePad:!index||index===events.length-1,isFinalNucleus:lastVowel.has(index)})));
   const lo=retimed.length;
   if(lo+count>6000)throw Error(gt('少し短い台詞で試してください。','Try a shorter line.'));
   for(let i=0;i<count;i++){
    const k=e.lo+Math.min(duration-1,Math.floor((i+.5)*duration/count));
-   retimed.push(!frames[k]?null:GenesisEnglish.pour(frames[k],{stress:role==='nucleus'?0:null,phone:role==='sonorant'?'N':''},delta,(k+.5)/frames.length));
+   const ctx={stress:role==='nucleus'?0:null,phone:role==='sonorant'?'N':e.phone};
+   retimed.push(!frames[k]?null:GenesisEnglish.pour(frames[k],ctx,delta,(k+.5)/frames.length));
   }
   moved.push({...e,lo,hi:lo+count});
  }
@@ -21228,7 +19110,7 @@ function slotsFor(score,lang){
  for(const e of score.events){
    const n=e.hi-e.lo;
    if(e.phone==="SIL"||e.symbol==="_"){gaps[phones.length]+=n;continue;}
-   const en=lang==="en",p=en?e.phone.replace(/[012]$/,""):(e.requested||e.symbol);
+   const en=lang==="en",p=en?e.phone:(e.logical||e.requested||e.symbol);
    const vowel=en?e.stress!=null:/^[aiueoIUN]$/.test(p);
    const last=phones.at(-1);
    const join=last&&!gaps.at(-1)&&(en?e.segment>0:
@@ -21236,7 +19118,7 @@ function slotsFor(score,lang){
    if(!join){
      phones.push({e,p,vowel,frames:[]});
      gaps.push(0);
-   }else if(!en)last.p+=p;
+   }else if(!en&&!e.segment)last.p+=p;
    phones.at(-1).frames.push(...score.frames.slice(e.lo,e.hi));
  }
  return {phones,gaps};
@@ -21306,7 +19188,8 @@ function mergePlans(plans,sel,lang){
    const lane=ref[j].vowel?sel.resonance:sel.attack;
    const glide=ref[j].p==='y'?glideTransfer(plans,sel,j,n,lang):null;
    const e=part(lane[0]).e;
-   const meta=plans.aieru?part('aieru').e:e;
+   const contributors=lane.map(id=>part(id).e);
+   const symbols=[...new Set(contributors.map(x=>x.symbol).filter(x=>!x.startsWith("en:")))];
    for(let i=0;i<n;i++){
      const at=id=>{
        const a=part(id).frames;
@@ -21323,8 +19206,8 @@ function mergePlans(plans,sel,lang){
      }
      frames.push({row:out,hz});
    }
-   events.push({...e,glide:!!glide,phone:ref[j].p,symbol:meta.symbol,lo,hi:frames.length,
-    contact_keys:lane.includes('aieru')?meta.contact_keys:[],approximate:meta.approximate,
+   events.push({...e,glide:!!glide,phone:ref[j].p,symbol:symbols[0]??null,lo,hi:frames.length,
+    contact_keys:[...new Set(contributors.flatMap(x=>x.contact_keys??[]))],approximate:contributors.some(x=>x.approximate),
     vowel:ref[j].vowel,providers:lane});
  }
  return {frames,events};
@@ -21342,28 +19225,18 @@ function synthesize(line,options){
    if(!ps?.some(p=>/[012]$/.test(p)))throw Error('Add a vowel with stress, for example IY1.');
    dictionary.set(word,ps);
  }
- const controls=Object.fromEntries(ids.map(id=>{
-  const doc=structuredClone(id==='sample'?target:sourceDoc(id));
-  for(const [s,k] of ruleKeys)doc[s][k]+=target[s][k]-raw[s][k];
-  return [id,G.voiceAt(doc,cutest)];
+ const tables=Object.fromEntries(ids.map(id=>{
+   const src=id==="sample"?{profile:target}:sources[id];
+   const doc=structuredClone(src.profile);
+   for(const [s,k] of ruleKeys)doc[s][k]+=target[s][k]-raw[s][k];
+   return [id,cassetteRules(src,doc,cutest)];
  }));
- const altered=cutest!==.75||ruleKeys.some(([s,k])=>target[s][k]!==raw[s][k]);
  function read(s,l){
-   if(s.length>(l==='ja'?360:500))throw Error(gt('短い台詞で試してください。','Try a shorter line.'));
-   if(l==='ja')s=s.normalize('NFC').replace(/[｡-ﾟ]+/gu,x=>x.normalize('NFKC')).replace(/[．。…]/gu,'。').replaceAll('，','、');
+   const reading=GenesisPlanner.readLine(l,s,dictionary,phraseMap);
    const plans={};
-   for(const id of ids){
-     const ctrl=controls[id];
-     let score;
-     if(id==='aieru'&&(l==='ja'||l==='en')){
-       const req=l==='en'?{lang:l,text:s.trim(),allowApproximation:true,pronunciations:{dictionary,edited:new Set(dictionary.keys())}}:
-          kanaRequest(s);
-       score=AieruCore.planLine(req,laws[depth],'fs01',fromNotes).score;
-       if(altered)score=changeFrames(score,G.voiceAt(sourceDoc(id),.75).inverse().then(ctrl));
-     }else if(l==='en')score=G.english(s,ctrl,{overrides:edits});
-     else if(l==='ja')score=G.japanese(s,ctrl);
-     else score=G.romance(s,ctrl,l,l==='es'?G.spanishToParts:G.catalanToParts);
-     plans[id]=slotsFor(score,l);
+   for(const [id,table] of Object.entries(tables)){
+     const score=GenesisPlanner.planLine(reading,table);
+     plans[id]=slotsFor(changeFrames(score,table.op),l);
    }
    return mergePlans(plans,sel,l);
  }
@@ -21387,7 +19260,7 @@ function synthesize(line,options){
    const centroid=Math.round(moment/mass);
    const label=e.kana??e.word??e.symbol,phone=e.phone;
    const names=e.providers.map(id=>tapeNames[id]?.[japanese?0:1]||id).join(" + ");
-   const proxy=e.symbol&&e.symbol!==phone&&e.providers.includes('aieru')?phone+' → '+e.symbol+' · ':'';
+   const proxy=e.symbol&&e.symbol!==phone?phone+' → '+e.symbol+' · ':'';
    const rule=e.glide?gt("y の動き　","y movement · ")+names+gt("　響き　"," · tone · ")+sel.resonance.map(id=>tapeNames[id]?.[japanese?0:1]||id).join(" + "):proxy+(e.vowel?gt("響き","Tone"):gt("子音","Consonant"))+" · "+names;
    rows.push({phone,word:label,wordIndex:e.wordIndex,stress:e.stress??null,lang:e.lang,line:e.line,source:e.source??'kana',rule,
     symbol:e.symbol,keys:e.contact_keys||[],segment:e.segment,approximate:e.approximate,
