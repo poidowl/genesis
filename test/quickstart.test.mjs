@@ -10,6 +10,7 @@ import {
   BUILT_IN_VESSELS,
   DEFAULT_GVOX_PATH,
   DEFAULT_SENTENCE,
+  EGraph,
   GBC_GUARD,
   GBC_OP,
   VesselFlowOp,
@@ -20,6 +21,7 @@ import {
   breedGvox,
   canonicalizeLawExpr,
   checkDimensionalConsistency,
+  computeCoupledEpisodeDualGradient,
   createDiscoveryDomain,
   createGbcDualVmState,
   createGbcProgram,
@@ -435,7 +437,7 @@ test("10. Two-tier GVOX single-QR voice genome (<= 2953 B) & GBC register byteco
   assert.ok(gbc.final.holdoutLoss < gbc.baseline.holdoutLoss * 0.72);
 });
 
-test("11. 2.8.0-operators: Lie algebra g_vessel, VesselFlowOp, Algebra Forge, and GBC v2 dual autodiff", () => {
+test("11. 2.8.1-operators: Lie algebra g_vessel, lossless VesselFlowOp AST, Z^7 units, Union-Find EGraph, interval-dual prover, and closed-loop ODE dual gradients", () => {
   for (const v of [loadDefaultVessel(), ...Object.values(BUILT_IN_VESSELS)]) {
     const roundtrip = VesselTangent.log(v).exp(v.name);
     assert.ok(vesselDistance(v, roundtrip).total < 1e-10);
@@ -448,30 +450,59 @@ test("11. 2.8.0-operators: Lie algebra g_vessel, VesselFlowOp, Algebra Forge, an
     .add(VesselTangent.bracket(Z, VesselTangent.bracket(X, Y)));
   assert.ok(jacobi.norm() < 1e-13);
 
-  const f = BUILT_IN_FLOWS.whisper_attack;
-  assert.equal(auditVesselFlowPrivacy(f.toJSON()).ok, true);
+  const f = new VesselFlowOp({ name: "yorukaze_whisper", base: BUILT_IN_VESSELS.yorukaze, modes: BUILT_IN_FLOWS.whisper_attack.modes });
+  const g = BUILT_IN_FLOWS.warm_sigh;
+  const comp = f.then(g);
+  const compBack = VesselFlowOp.fromJSON(comp.toJSON());
+  const invBack = VesselFlowOp.fromJSON(f.inverse().toJSON());
+  assert.equal(auditVesselFlowPrivacy(comp.toJSON()).ok, true);
+  assert.ok(vesselDistance(comp.at(0.45), compBack.at(0.45)).total < 1e-6);
+  assert.ok(vesselDistance(f.inverse().at(0.45), invBack.at(0.45)).total < 1e-6);
+  assert.ok(vesselDistance(f.scale(0.42).at(0.5), f.at(0.5).scale(0.42)).total < 1e-11);
   assert.ok(vesselDistance(f.then(f.inverse()).at(0.5), VesselOp.neutral()).total < 1e-11);
+
   const flowSpoken = speakGenesis(DEFAULT_SENTENCE, { flow: resolveVesselFlow("whisper_attack:0.6+warm_sigh:0.4") });
   assert.equal(flowSpoken.flowAudit.ok, true);
   assert.equal(flowSpoken.metrics.mimiSolo, 0);
   assert.equal(flowSpoken.metrics.crossBandLink.status, "COHERENT");
 
   const dyn = createDiscoveryDomain("coupled_oscillator");
+  const voc = createDiscoveryDomain("vocal_operators");
   assert.equal(checkDimensionalConsistency("err + vel", dyn).ok, false);
-  assert.equal(checkDimensionalConsistency("-2.1 * vel - 1.4 * err", dyn).ok, true);
-  assert.equal(canonicalizeLawExpr("0 + 1 * x + (y - y) + 1.5 * x").expr, "2.5 * x");
+  assert.equal(checkDimensionalConsistency("1.0 * err + vel", dyn).ok, false);
+  assert.equal(checkDimensionalConsistency("-2.1 * vel - 1.4 * err", dyn).ok, false);
+  assert.equal(checkDimensionalConsistency("1.2 * sway - 0.5 * absSway", dyn).ok, true);
+  assert.equal(checkDimensionalConsistency("1.0 * tau + isNucleus", voc).ok, false);
+  assert.equal(checkDimensionalConsistency("1.2 * arch - 0.4 * tail", voc).ok, true);
 
-  const inv = inventMacroOperators(dyn, [
-    { expr: "2.0 * (vel / (1 + abs(vel)))" },
-    { expr: "3.5 * (err / (1 + abs(err)))" },
+  const eg = new EGraph();
+  const ea = eg.add({ kind: "var", name: "a" });
+  const eb = eg.add({ kind: "var", name: "b" });
+  const fa = eg.add({ kind: "call", fn: "abs", children: [ea] });
+  const fb = eg.add({ kind: "call", fn: "abs", children: [eb] });
+  eg.union(ea, eb);
+  eg.rebuild();
+  assert.equal(eg.find(fa), eg.find(fb));
+  assert.equal(canonicalizeLawExpr("0 + 1 * x + (y - y) + 1.5 * x").expr, "2.5 * x");
+  assert.equal(canonicalizeLawExpr("2 * x + 2 * y").expr, "2 * (x + y)");
+
+  const inv = inventMacroOperators(voc, [
+    { expr: "2.0 * (tau / (1 + abs(tau)))" },
+    { expr: "3.5 * (arch / (1 + abs(arch)))" },
   ], { minOccurrences: 2 });
   assert.equal(auditOperatorAlgebra(inv).ok, true);
   assert.ok(inv.operators.length >= 1);
 
   const ax = proveOperatorAxioms({ id: "smooth_sat", fn: (x) => x / (1 + Math.abs(x)), domainMin: -3, domainMax: 3 });
+  assert.equal(ax.proofStatus, "proved");
   assert.equal(ax.totality, true);
   assert.equal(ax.parity, "odd");
   assert.equal(ax.dissipativity, "passive");
+
+  const osc = proveOperatorAxioms({ id: "osc", fn: (x) => Math.sin(16 * Math.PI * x), domainMin: -2, domainMax: 2 });
+  assert.equal(osc.proofStatus, "proved");
+  assert.equal(osc.monotonicity, "non_monotone");
+  assert.ok(Math.abs(osc.lipschitzConstant - 16 * Math.PI) < 0.05);
 
   const prog = createGbcProgram({
     id: "gbc_v2_dual_check",
@@ -494,4 +525,18 @@ test("11. 2.8.0-operators: Lie algebra g_vessel, VesselFlowOp, Algebra Forge, an
   const s2 = execGbcStepDual(prog, [3.0, 0], dvm, 0);
   assert.ok(Math.abs(s1.val - 0.75) < 1e-9 && Math.abs(s1.dval - 0.25) < 1e-9);
   assert.ok(Math.abs(s2.val - 1.375) < 1e-9 && Math.abs(s2.dval - 0.5) < 1e-9);
+
+  const eps = defaultEpisodesForDomain("coupled_oscillator");
+  const odeP = createGbcProgram({
+    id: "ode_dual",
+    generator: "thrust",
+    insns: [packInsn(GBC_OP.MUL, 24, 16, 1)],
+    consts: [384, 0],
+    outReg: 24,
+    featureNames: Object.keys(dyn.features),
+  });
+  const dg = computeCoupledEpisodeDualGradient([], odeP, eps.train, 0);
+  const lp = computeCoupledEpisodeDualGradient([], createGbcProgram({ ...odeP, consts: [385, 0] }), eps.train, 0).loss;
+  const lm = computeCoupledEpisodeDualGradient([], createGbcProgram({ ...odeP, consts: [383, 0] }), eps.train, 0).loss;
+  assert.ok(Math.abs(dg.grad - (lp - lm) / (2 / 256)) < 1e-4);
 });
