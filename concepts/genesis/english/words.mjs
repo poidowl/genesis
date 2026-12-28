@@ -1,5 +1,6 @@
 import { vocabulary } from "./lexicon.mjs";
 
+// Genesis English reader helpers and Tenko’s independent spelling rules. MIT, see LICENSE.
 const phone = /^(?:[BDFGKLMNPRSTVWYZ]|CH|DH|HH|JH|NG|SH|TH|ZH|(?:AA|AE|AH|AO|AW|AY|EH|ER|EY|IH|IY|OW|OY|UH|UW)[012])$/;
 const valid = p => typeof p === "string" && phone.test(p);
 const vowel = (p) => /[012]$/.test(p);
@@ -38,8 +39,8 @@ function numberPhones(key) {
   const digits = (s) => [...s].map((d) => small[d]);
   const words = /^0\d/.test(whole) || whole.length > 12 ? digits(whole) : cardinal(Number(whole));
   if (key.startsWith("-")) words.unshift("minus");
-  if (fraction) words.push("point", ...digits(fraction));
-  return words.flatMap((w) => lexicon.get(w));
+  const expanded = fraction ? words.concat("point", digits(fraction)) : words;
+  return expanded.flatMap(w => lexicon.get(w));
 }
 
 // Keep punctuation on the preceding token. A line wrap within a paragraph
@@ -99,19 +100,27 @@ function pastEnding(last) {
 // This is a spelling bias. Morphology remains ambiguous without context.
 const unsplit = /(?:ss|us|is|ics|eed)$/;
 
-function derive(key, lookup, steps) {
+function derive(key, lookup, steps, dictionary) {
   if (unsplit.test(key)) return;
   const match = /^(.+?)(n't|'s|'m|'ve|'ll|'re|'d|s|ed|ing)$/.exec(key);
   if (!match) return;
   const [, base, suffix] = match;
-  const stems = [base];
-  if (suffix === "s" && /(?:s|x|ch|sh|z)e$/.test(base)) stems.push(base.slice(0, -1));
+  const stems = [];
+  if (suffix === "s" && /(?:s|x|ch|sh|z|o)e$/.test(base)) stems.push(base.slice(0, -1));
   if (/[^aeiou]i(?:es|ed)$/.test(key)) stems.push(key.slice(0, -3) + "y");
   if (suffix === "ed" || suffix === "ing") {
     stems.push(base + "e");
     if (/([^aeiouy])\1$/.test(base)) stems.push(base.slice(0, -1));
   }
-  const stem = stems.find(k => lookup(k) !== undefined);
+  // Verbs like "use" retain a silent e only in the recovered stem.
+  // Prefer the restored form over a short function word such as "us".
+  if (suffix === "ing" || suffix === "ed") stems.push(base);
+  else stems.unshift(base);
+  // Exclude articles and pronouns from productive verb/noun stems.
+  // Contractions such as "I'm" still use those exact entries.
+  const allowed = k => suffix.includes("'") || (k.length > 1 &&
+    !/^(an|the|to|of|he|she|it|we|they|you|us|me|them|my|your|our|their)$/.test(k));
+  const stem = stems.find(k => allowed(k) && lookup(k) !== undefined);
   if (stem === undefined) return;
   const root = lookup(stem);
   const last = root.at(-1);
@@ -119,7 +128,8 @@ function derive(key, lookup, steps) {
     s: sEnding(last), "'s": sEnding(last), ed: pastEnding(last), ing: ["IH0", "NG"],
     "'m": ["M"], "'ve": ["V"], "'ll": ["L"], "'re": ["R"], "'d": ["D"], "n't": ["AH0", "N", "T"],
   };
-  steps?.push({ rule: "known-stem", stem, suffix, last, tail: ending[suffix] });
+  steps?.push({ rule: "known-stem", stem, source: dictionary?.has(stem) ? "cmu" : "lexicon",
+    suffix, last, tail: ending[suffix] });
   return [...root, ...ending[suffix]];
 }
 
@@ -155,7 +165,7 @@ const groups = [
   [/^nk/, "NG K"], [/^ng(?=le$)/, "NG G"], [/^ng(?=e$)/, "N JH"], [/^ng/, "NG"], [/^gh(?=$|[^aeiouy])/, ""],
   [/^ire$/, "AY ER0"], [/^air/, "EH R"], [/^e[ae]r/, "IY R"], [/^are$/, "EH R"], [/^ore$/, "AO R"],
   [/^war/, "W AO R"], [/^ar(?!r)/, "AA R"], [/^or(?!r)/, "AO R"], [/^[eiu]r(?!r)/, "ER"],
-  [/^ey$/, "IY"], [/^e[ea]/, "IY"], [/^a[iy]/, "EY"], [/^oa/, "OW"], [/^oe$/, "OW"], [/^o[iy]/, "OY"],
+  [/^e(?=ation$)/, "IY"], [/^ey$/, "IY"], [/^e[ea]/, "IY"], [/^a[iy]/, "EY"], [/^oa/, "OW"], [/^oe$/, "OW"], [/^o[iy]/, "OY"],
   [/^a[uw]/, "AO"], [/^oo/, "UW"], [/^ew/, "UW"], [/^ue$/, "UW"],
   [/^ow$/, "OW"], [/^o[uw]/, "AW"], [/^ei/, "EY"], [/^ie$/, "AY"],
 ];
@@ -182,12 +192,16 @@ function letter(key, i, seenVowel) {
 
   // Single written vowels. Avoid lengthening before a weak closed final
   // syllable, or two more syllables (trisyllabic shortening is only a bias).
-  const magic = /^[aeiouy][^aeiouy]l?e$/.test(rest);
+  const magic = /^[aeiouy][^aeiouy]l?e$/.test(rest) &&
+    !(seenVowel && /^(ive|age)$/.test(rest));
   const open = !seenVowel && /^[aeiouy][^aeiouy][aeiouy]/.test(rest)
     && !/(?:ic|ity)$/.test(key) && !/^..(?:[aeo]n|et)$/.test(rest)
     && !/^..[aeiouy]+[^aeiouy]+[aeiouy]/.test(rest);
-  if (magic || open || /^a(?:tion|nge|mous)$/.test(rest)) {
-    const glide = c === "u" && /^[cbmpfvkhg]$/.test(prev);
+  // Long u often keeps its glide before a weak suffix, even when the
+  // primary stress has moved. Do not apply that shortening bias to u.
+  const longU = /^u[^aeiouy][aeiouy]/.test(rest);
+  if (magic || open || longU || /^a(?:tion|nge|mous)$/.test(rest)) {
+    const glide = c === "u" && (i === 0 || /^[cbmpfvkhg]$/.test(prev));
     return { rule: magic ? "long-before-e" : "open-syllable", out: glide ? "Y UW" : long[c] };
   }
   if (c === "a" && prev === "w" && /^a(?:t|n(?![gk]))/.test(rest))
@@ -216,12 +230,16 @@ function stemPhones(key, log, reduce) {
   if (/(tion|sion|cian|[tc]ial|[ct]ious|ious)$/.test(key)) primary = strong.length - 1;
   else if (/ic$/.test(key)) primary = Math.max(0, strong.length - 2);
   else if (/(ity|ical|graphy|logy|ate|ize|ise|ify)$/.test(key)) primary = Math.max(0, strong.length - 3);
-  else if (/^a[^aeiouy][aeiou][^aeiouy]e$/.test(key) && strong.length === 2) primary = 1;
+  else if (strong.length === 2 && /^(?:a|de|re)[^aeiouy]+/.test(key) &&
+           /(?:[aeiou][^aeiouy]e|[aeo][iw][^aeiouy]+)$/.test(key)) primary = 1;
   for (const [n, { at, offset, width }] of strong.entries()) {
     const rest = key.slice(offset);
     // Reduce only a single written vowel outside the stressed syllable.
-    if (reduce && n !== primary && width === 1 &&
-        (/^(?:[aeo][nt]|al|a)$/.test(rest) || (offset === 0 && key[0] === "a"))) {
+    if (reduce && n < primary && offset === 1 && /^[dr]e/.test(key) && width === 1) {
+      log?.push({ rule: "reduce-prefix", from: out[at], to: "IH", offset });
+      out[at] = "IH";
+    } else if (reduce && n !== primary && width === 1 &&
+               (/^(?:[aeo][nt]|al|a)$/.test(rest) || (offset === 0 && key[0] === "a"))) {
       log?.push({ rule: "reduce", from: out[at], to: "AH", offset });
       out[at] = "AH";
     }
@@ -271,7 +289,7 @@ export function readEnglish(text, {
   function external(key) {
     if (!dictionary?.has(key)) return;
     const entry = dictionary.get(key);
-    if (!Array.isArray(entry) || !entry.length || !entry.every(valid))
+    if (!Array.isArray(entry) || !entry.length || !Array.from(entry).every(valid))
       throw new Error("Invalid English pronunciation: " + key);
     return entry;
   }
@@ -291,7 +309,7 @@ export function readEnglish(text, {
     const exact = lookup(key);
     if (exact) return result(dictionary?.has(key) ? "cmu" : "lexicon", [...exact]);
     if (/^[A-Z]{1,5}$/.test(word)) return result("letters", spell(key));
-    const derived = derive(key, lookup, steps);
+    const derived = derive(key, lookup, steps, dictionary);
     if (derived) return result("morphology", derived);
     if (strict) throw new Error(`Unknown English word: ${word}`);
     return result("guess", guess(key.replaceAll("'", ""), steps, reduceUnstressed));
