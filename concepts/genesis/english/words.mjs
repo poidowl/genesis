@@ -1,6 +1,7 @@
 import { vocabulary } from "./lexicon.mjs";
 
 const phone = /^(?:[BDFGKLMNPRSTVWYZ]|CH|DH|HH|JH|NG|SH|TH|ZH|(?:AA|AE|AH|AO|AW|AY|EH|ER|EY|IH|IY|OW|OY|UH|UW)[012])$/;
+const valid = p => typeof p === "string" && phone.test(p);
 const vowel = (p) => /[012]$/.test(p);
 const fold = (word) => word.toLowerCase().replaceAll("’", "'");
 
@@ -12,7 +13,7 @@ export function parseCMU(text) {
     if (!row || row.startsWith(";;;")) continue;
     const [spelling, ...phones] = row.split(/\s+/);
     const key = fold(spelling).replace(/\(\d+\)$/, "");
-    if (!phones.length || !phones.every((p) => phone.test(p)))
+    if (!phones.length || !phones.every(valid))
       throw new Error(`Invalid CMU pronunciation on line ${i + 1}: ${row}`);
     if (!entries.has(key)) entries.set(key, phones);
   }
@@ -94,24 +95,31 @@ function pastEnding(last) {
   return ["P", "K", "F", "TH", "S", "SH", "CH"].includes(last) ? ["T"] : ["D"];
 }
 
-function derive(key, lookup) {
+// Do not split doubled final vowels (need, seed) or common singular endings.
+// This is a spelling bias. Morphology remains ambiguous without context.
+const unsplit = /(?:ss|us|is|ics|eed)$/;
+
+function derive(key, lookup, steps) {
+  if (unsplit.test(key)) return;
   const match = /^(.+?)(n't|'s|'m|'ve|'ll|'re|'d|s|ed|ing)$/.exec(key);
   if (!match) return;
   const [, base, suffix] = match;
   const stems = [base];
-  if (suffix === "s" && base.endsWith("e")) stems.push(base.slice(0, -1));
-  if (key.endsWith("ies") || key.endsWith("ied")) stems.push(key.slice(0, -3) + "y");
+  if (suffix === "s" && /(?:s|x|ch|sh|z)e$/.test(base)) stems.push(base.slice(0, -1));
+  if (/[^aeiou]i(?:es|ed)$/.test(key)) stems.push(key.slice(0, -3) + "y");
   if (suffix === "ed" || suffix === "ing") {
     stems.push(base + "e");
-    if (/(.)\1$/.test(base)) stems.push(base.slice(0, -1));
+    if (/([^aeiouy])\1$/.test(base)) stems.push(base.slice(0, -1));
   }
-  const root = stems.map(lookup).find(Boolean);
-  if (!root) return;
+  const stem = stems.find(k => lookup(k) !== undefined);
+  if (stem === undefined) return;
+  const root = lookup(stem);
   const last = root.at(-1);
   const ending = {
     s: sEnding(last), "'s": sEnding(last), ed: pastEnding(last), ing: ["IH0", "NG"],
     "'m": ["M"], "'ve": ["V"], "'ll": ["L"], "'re": ["R"], "'d": ["D"], "n't": ["AH0", "N", "T"],
   };
+  steps?.push({ rule: "known-stem", stem, suffix, last, tail: ending[suffix] });
   return [...root, ...ending[suffix]];
 }
 
@@ -122,145 +130,177 @@ const letters = [
 ];
 const spell = (key) => [...key].flatMap((c) => letters[c.charCodeAt(0) - 97].split(" "));
 
-// Approximate grapheme-to-phone fallback. Scan longest groups first,
-// assign stress to the first nucleus, and preserve consonant clusters.
-// Hand-authored English grapheme rules. No external pronunciation dictionary.
-// The scanner emits ARPAbet with stress. Rules are ordered; the first match wins.
-// Unknown spellings remain "guess" in the caller's visible trace.
-const ownVowels = {a:"AE",e:"EH",i:"IH",o:"AA",u:"AH",y:"IH"};
-const ownLong = {a:"EY",e:"IY",i:"AY",o:"OW",u:"UW",y:"AY"};
-const ownConsonants = {b:"B",c:"K",d:"D",f:"F",g:"G",h:"HH",j:"JH",k:"K",l:"L",m:"M",n:"N",p:"P",q:"K",r:"R",s:"S",t:"T",v:"V",w:"W",x:"K S",z:"Z"};
-// Explicit spelling patterns; not a lookup over a list of words.
-const ownPatterns = [
- ["ture$","CH ER0"], ["sure$","ZH ER0"], ["tion$","SH AH0 N"], ["sion$","ZH AH0 N"],
- ["cian$","SH AH0 N"], ["tial$","SH AH0 L"], ["cial$","SH AH0 L"],
- ["cious$","SH AH0 S"], ["tious$","SH AH0 S"], ["ious$","IY AH0 S"], ["ous$","AH0 S"],
- ["less$","L AH0 S"], ["ness$","N AH0 S"], ["ment$","M AH0 N T"], ["ful$","F AH0 L"],
- ["able$","AH0 B AH0 L"], ["ible$","AH0 B AH0 L"],
- ["^kn","N"], ["^wr","R"], ["^gn","N"], ["^ps","S"], ["mb$","M"],
- ["eigh","EY"], ["igh","AY"], ["tch","CH"], ["dge","JH"], ["sch","S K"],
- ["sh","SH"], ["ch","CH"], ["th","TH"], ["ph","F"], ["wh","W"], ["ck","K"], ["qu","K W"],
- ["nk","NG K"], ["ng(?=e$|er$|es$)","N JH"], ["ng","NG"], ["gh$",""], ["gh(?=[^aeiouy])",""],
- ["air","EH R"], ["ear","IY R"], ["eer","IY R"], ["are$","EH R"], ["ore$","AO R"],
- ["war","W AO R"], ["ar","AA R"], ["or","AO R"], ["er","ER"], ["ir","ER"], ["ur","ER"],
- ["ee","IY"], ["ea","IY"], ["ai","EY"], ["ay","EY"], ["oa","OW"], ["oe$","OW"], ["oi","OY"], ["oy","OY"],
- ["au","AO"], ["aw","AO"], ["oo","UW"], ["ew","UW"], ["ue$","UW"],
- ["ou","AW"], ["ow$","OW"], ["ow","AW"], ["ei","EY"], ["ie$","AY"],
-].map(([pattern,sounds])=>({pattern:new RegExp(pattern.startsWith("^")?pattern:"^(?:"+pattern+")"),sounds}));
-const ownNucleus=/^(AA|AE|AH|AO|AW|AY|EH|ER|EY|IH|IY|OW|OY|UH|UW)$/;
-function ownRaw(key){
-  const result=[];
-  let i=0;
-  const hasVowel=()=>result.some(p=>ownNucleus.test(p)||/[012]$/.test(p));
-  while(i<key.length){
-    const c=key[i], next=key[i+1]||"", rest=key.slice(i);
-    let width=1,sounds;
-    // The initial-silent patterns are only valid at the word boundary.
-    for(const r of ownPatterns){
-      if(i!==0 && ["^kn","^wr","^gn","^ps"].includes(r.pattern.source)) continue;
-      const m=r.pattern.exec(rest);
-      if(m){
-        if(/^(able|ible|ous|ious|ness|less|ment|ful)$/.test(m[0]) && !hasVowel())continue;
-        width=m[0].length;sounds=r.sounds;break
-      }
-    }
-    if(sounds===undefined){
-      if(c==="e" && !next && hasVowel()) {sounds="";}
-      else if(c==="o" && !next && hasVowel()) sounds="OW0";
-      else if(c==="y" && !next) sounds=hasVowel()?"IY0":"AY";
-      else if(c==="y" && /^[aeiou]/.test(next) && !hasVowel()) sounds="Y";
-      else if(c==="c" && /^[eiy]$/.test(next)) sounds="S";
-      else if(c==="g" && /^[eiy]$/.test(next)) sounds="JH";
-      else if(c==="s" && i>0 && /^[aeiouy]$/.test(key[i-1]) && /^[aeiouy]$/.test(next)) sounds="Z";
-      else if(c==="l" && rest==="le" && hasVowel()) {sounds="AH0 L";width=2;}
-      else if(ownVowels[c]){
-        const magic=/^[aeiouy][^aeiouy]e$/.test(rest)||/^[aeiouy][^aeiouy]le$/.test(rest);
-        const open=/^[aeiouy][^aeiouy][aeiouy]/.test(rest) && !(i>0 && hasVowel()) && !/ic$/.test(key);
-        const suffix=c==="a"&&/^(ation|ange|amous)$/.test(rest);
-        sounds=magic||open||suffix?ownLong[c]:ownVowels[c];
-        if(sounds==="UW" && /[bmpfvkhg]/.test(key[i-1]||""))sounds="Y UW";
-      }else {
-        sounds=ownConsonants[c]??"";
-        if(next===c)width=2;
-      }
-    }
-    if(sounds)result.push(...sounds.split(" "));
-    i+=width;
+// Ordered, anchored grapheme rules. A weak suffix needs a preceding
+// nucleus, otherwise "ture" or "less" would have no stressed vowel.
+const short = { a: "AE", e: "EH", i: "IH", o: "AA", u: "AH", y: "IH" };
+const long = { a: "EY", e: "IY", i: "AY", o: "OW", u: "UW", y: "AY" };
+const consonant = {
+  b: "B", c: "K", d: "D", f: "F", g: "G", h: "HH", j: "JH", k: "K",
+  l: "L", m: "M", n: "N", p: "P", q: "K", r: "R", s: "S", t: "T",
+  v: "V", w: "W", x: "K S", z: "Z",
+};
+const nucleus = /^(AA|AE|AH|AO|AW|AY|EH|ER|EY|IH|IY|OW|OY|UH|UW)$/;
+const weakSuffix = [
+  [/^ture$/, "CH ER0"], [/^sure$/, "ZH ER0"], [/^ssion$/, "SH AH0 N"],
+  [/^(tion|cian)$/, "SH AH0 N"], [/^sion$/, "ZH AH0 N"],
+  [/^[tc]ial$/, "SH AH0 L"], [/^[ct]ious$/, "SH AH0 S"],
+  [/^ious$/, "IY AH0 S"], [/^ous$/, "AH0 S"], [/^less$/, "L AH0 S"],
+  [/^ness$/, "N AH0 S"], [/^ment$/, "M AH0 N T"], [/^ful$/, "F AH0 L"],
+  [/^[ai]ble$/, "AH0 B AH0 L"],
+];
+const initial = [[/^(kn|gn)/, "N"], [/^wr/, "R"], [/^ps/, "S"]];
+const groups = [
+  [/^alk(?=$|[st])/, "AO K"], [/^mb$/, "M"], [/^eigh/, "EY"], [/^igh/, "AY"], [/^tch/, "CH"], [/^dge/, "JH"], [/^sch/, "S K"],
+  [/^sh/, "SH"], [/^ch/, "CH"], [/^th/, "TH"], [/^ph/, "F"], [/^wh/, "W"], [/^ck/, "K"], [/^qu/, "K W"],
+  [/^nk/, "NG K"], [/^ng(?=le$)/, "NG G"], [/^ng(?=e$)/, "N JH"], [/^ng/, "NG"], [/^gh(?=$|[^aeiouy])/, ""],
+  [/^ire$/, "AY ER0"], [/^air/, "EH R"], [/^e[ae]r/, "IY R"], [/^are$/, "EH R"], [/^ore$/, "AO R"],
+  [/^war/, "W AO R"], [/^ar(?!r)/, "AA R"], [/^or(?!r)/, "AO R"], [/^[eiu]r(?!r)/, "ER"],
+  [/^ey$/, "IY"], [/^e[ea]/, "IY"], [/^a[iy]/, "EY"], [/^oa/, "OW"], [/^oe$/, "OW"], [/^o[iy]/, "OY"],
+  [/^a[uw]/, "AO"], [/^oo/, "UW"], [/^ew/, "UW"], [/^ue$/, "UW"],
+  [/^ow$/, "OW"], [/^o[uw]/, "AW"], [/^ei/, "EY"], [/^ie$/, "AY"],
+];
+
+function match(table, rest, rule) {
+  for (const [pattern, out] of table) {
+    const m = pattern.exec(rest);
+    if (m) return { rule, out, width: m[0].length };
   }
-  return result;
 }
-function ownStress(phones,key){
-  let nuclei=phones.map((p,i)=>ownNucleus.test(p)?i:-1).filter(i=>i>=0);
-  if(!nuclei.length)return phones;
-  const endStress=/(ate|ize|ise|ify)$/.test(key) && nuclei.length>2;
-  const penult=/(ity|ic|ical|graphy|logy)$/.test(key);
-  const suffix=/(tion|sion|cian|tial|cial|cious|tious|ious)$/.test(key);
-  let primary=endStress||penult?Math.max(0,nuclei.length-2):suffix?Math.max(0,nuclei.length-1):0;
-  // A reduced suffix with stress 0 does not participate in the stress count.
-  return phones.map((p,i)=>ownNucleus.test(p)?p+(i===nuclei[primary]?"1":"0"):p);
+
+function letter(key, i, seenVowel) {
+  const c = key[i], prev = key[i - 1], next = key[i + 1], rest = key.slice(i);
+  if (rest === "le" && seenVowel && !short[prev]) return { rule: "syllabic-l", out: "AH0 L", width: 2 };
+  if (seenVowel && !next && c === "e") return { rule: "silent-e", out: "" };
+  if (seenVowel && !next && c === "o") return { rule: "final-o", out: "OW" };
+  if (!next && c === "y") return { rule: "final-y", out: seenVowel ? "IY0" : "AY" };
+  if (c === "y" && short[next] && !seenVowel) return { rule: "onset-y", out: "Y" };
+  if ((c === "c" || c === "g") && /^[eiy]$/.test(next))
+    return { rule: "soft-" + c, out: c === "c" ? "S" : "JH" };
+  if (c === "s" && short[prev] && short[next]) return { rule: "between-vowels", out: "Z" };
+  if (!short[c])
+    return { rule: next === c ? "double" : "letter", out: consonant[c], width: next === c ? 2 : 1 };
+
+  // Single written vowels. Avoid lengthening before a weak closed final
+  // syllable, or two more syllables (trisyllabic shortening is only a bias).
+  const magic = /^[aeiouy][^aeiouy]l?e$/.test(rest);
+  const open = !seenVowel && /^[aeiouy][^aeiouy][aeiouy]/.test(rest)
+    && !/(?:ic|ity)$/.test(key) && !/^..(?:[aeo]n|et)$/.test(rest)
+    && !/^..[aeiouy]+[^aeiouy]+[aeiouy]/.test(rest);
+  if (magic || open || /^a(?:tion|nge|mous)$/.test(rest)) {
+    const glide = c === "u" && /^[cbmpfvkhg]$/.test(prev);
+    return { rule: magic ? "long-before-e" : "open-syllable", out: glide ? "Y UW" : long[c] };
+  }
+  if (c === "a" && prev === "w" && /^a(?:t|n(?![gk]))/.test(rest))
+    return { rule: "rounded-after-w", out: "AA" };
+  return { rule: "short", out: short[c] };
 }
-function ownGuess(key){
-  key=key.replace(/[^a-z]/g,"");
-  // Productive -ing and -ed: spelling changes at the morpheme boundary.
-  const m=/^([a-z]{3,}?)(ing|ed)$/.exec(key);
-  if(m && /[aeiouy]/.test(m[1])){
-    let stem=m[1]; const doubled=/([^aeiouy])\1$/.test(stem);
-    if(doubled)stem=stem.slice(0,-1);
-    else if(/^[^aeiouy]*[aeiou][^aeiouy]$/.test(stem)||/^a[^aeiouy][aeiou][^aeiouy]$/.test(stem))stem+="e";
-    let base=ownStress(ownRaw(stem),stem);
-    if(/^a[^aeiouy][aeiou][^aeiouy]e$/.test(stem)) {
-      const at=base.findIndex(p=>/[012]$/.test(p)); const next=base.findIndex((p,i)=>i>at&&/[012]$/.test(p));
-      if(at>=0&&next>=0){base[at]="AH0";base[next]=base[next].replace(/[012]$/,"1");}
+
+function stemPhones(key, log, reduce) {
+  const out = [], strong = [];
+  for (let i = 0; i < key.length;) {
+    const rest = key.slice(i);
+    const step = (i === 0 ? match(initial, rest, "initial") : undefined)
+      ?? (strong.length ? match(weakSuffix, rest, "weak-suffix") : undefined)
+      ?? match(groups, rest, "group") ?? letter(key, i, strong.length > 0);
+    const width = step.width ?? 1;
+    const grapheme = rest.slice(0, width);
+    for (const sound of step.out ? step.out.split(" ") : []) {
+      if (nucleus.test(sound)) strong.push({ at: out.length, offset: i, width });
+      out.push(sound);
     }
-    if(base.some(p=>/[012]$/.test(p))){
-      const tail=m[2]==="ing"?["IH0","NG"]:pastEnding(base.at(-1));
-      return [...base,...tail];
+    log?.push({ rule: step.rule, grapheme, out: step.out });
+    i += width;
+  }
+  if (!strong.length) return [];
+  let primary = 0;
+  if (/(tion|sion|cian|[tc]ial|[ct]ious|ious)$/.test(key)) primary = strong.length - 1;
+  else if (/ic$/.test(key)) primary = Math.max(0, strong.length - 2);
+  else if (/(ity|ical|graphy|logy|ate|ize|ise|ify)$/.test(key)) primary = Math.max(0, strong.length - 3);
+  else if (/^a[^aeiouy][aeiou][^aeiouy]e$/.test(key) && strong.length === 2) primary = 1;
+  for (const [n, { at, offset, width }] of strong.entries()) {
+    const rest = key.slice(offset);
+    // Reduce only a single written vowel outside the stressed syllable.
+    if (reduce && n !== primary && width === 1 &&
+        (/^(?:[aeo][nt]|al|a)$/.test(rest) || (offset === 0 && key[0] === "a"))) {
+      log?.push({ rule: "reduce", from: out[at], to: "AH", offset });
+      out[at] = "AH";
+    }
+    out[at] += n === primary ? "1" : "0";
+  }
+  log?.push({ rule: "primary", offset: strong[primary].offset });
+  return out;
+}
+
+function guess(key, log, reduce) {
+  // Undo a single spelling change, then choose the ending by *sound*.
+  const m = /^([a-z]{2,}?)(ing|ed|es|s)$/.exec(key);
+  if (m && /[aeiouy]/.test(m[1]) && !unsplit.test(key)) {
+    let [, stem, ending] = m;
+    if (/[^aeiou]i(ed|es)$/.test(key)) stem = stem.slice(0, -1) + "y";
+    else if (ending === "ed" || ending === "ing") {
+      if (/([^aeiouy])\1$/.test(stem)) stem = stem.slice(0, -1);
+      else if (/^(?:[^aeiouy]*|a[^aeiouy])[aeiou][^aeiouywx]$/.test(stem)) stem += "e";
+    } else if (ending === "es" && !/(s|x|ch|sh|z)$/.test(stem)) {
+      stem += "e"; // Keep the silent e of the stem, as in hopes.
+      ending = "s";
+    }
+    const base = stemPhones(stem, log, reduce);
+    if (base.length) {
+      const tail = ending === "ing" ? ["IH0", "NG"] :
+        ending === "ed" ? pastEnding(base.at(-1)) : sEnding(base.at(-1));
+      log?.push({ rule: "inflection", stem, ending, last: base.at(-1), tail });
+      return [...base, ...tail];
     }
   }
-  const plural=/^(.+?)(es|s)$/.exec(key);
-  if(plural && /[aeiouy]/.test(plural[1]) && plural[1].length>=3 && !/(ss|us|is)$/.test(key)){
-    let stem=plural[1], suffix=plural[2];
-    if(suffix==="es" && !/(s|x|ch|sh|z)$/.test(stem))stem+="e";
-    if(suffix==="s" || /(s|x|ch|sh|z|e)$/.test(stem)){
-      const base=ownStress(ownRaw(stem),stem);
-      if(base.some(vowel))return [...base,...sEnding(base.at(-1))];
-    }
-  }
-  const out=ownStress(ownRaw(key),key);
-  return out.some(vowel)?out:spell(key);
+  const phones = stemPhones(key, log, reduce);
+  if (phones.length) return phones;
+  log?.push({ rule: "spell" });
+  return spell(key);
 }
-const guess = ownGuess;
 
 /** Return one inspectable pronunciation per spoken token. Strict mode
  * rejects unknown spellings instead of applying the approximate rules.
  * Pass an edited Set of normalized dictionary keys to pin those readings
  * even where local context would normally override a dictionary entry. */
-export function readEnglish(text, { dictionary, edited, strict = false } = {}) {
+export function readEnglish(text, {
+  dictionary, edited, strict = false, trace = false, reduceUnstressed = true,
+} = {}) {
   const tokens = tokenize(text);
-  const lookup = (key) => dictionary?.get(key) ?? lexicon.get(key);
+  // Keep external data out of the built-in table. Only validate entries when
+  // the reader actually needs them (a caller may supply a large dictionary).
+  function external(key) {
+    if (!dictionary?.has(key)) return;
+    const entry = dictionary.get(key);
+    if (!Array.isArray(entry) || !entry.length || !entry.every(valid))
+      throw new Error("Invalid English pronunciation: " + key);
+    return entry;
+  }
+  const lookup = (key) => external(key) ?? lexicon.get(key);
   const pinned = (key) => edited?.has(key) && dictionary?.has(key);
   const words = tokens.map(({ word, key, after }, i) => {
+    const steps = trace ? [] : undefined;
     const result = (source, phones) => {
-      if (!phones.length || !phones.every((p) => phone.test(p)))
+      if (!phones.length || !phones.every(valid))
         throw new Error(`Invalid English pronunciation: ${word}`);
-      return { word, phones, source, after };
+      return trace ? { word, phones, source, after, steps } : { word, phones, source, after };
     };
-    if (pinned(key)) return result("cmu", [...dictionary.get(key)]);
+    if (pinned(key)) return result("cmu", [...external(key)]);
     if (/^-?\d/.test(key)) return result("number", numberPhones(key));
     const special = context(tokens, i);
     if (special) return result("context", special.split(" "));
     const exact = lookup(key);
     if (exact) return result(dictionary?.has(key) ? "cmu" : "lexicon", [...exact]);
     if (/^[A-Z]{1,5}$/.test(word)) return result("letters", spell(key));
-    const derived = derive(key, lookup);
+    const derived = derive(key, lookup, steps);
     if (derived) return result("morphology", derived);
     if (strict) throw new Error(`Unknown English word: ${word}`);
-    return result("guess", guess(key.replaceAll("'", "")));
+    return result("guess", guess(key.replaceAll("'", ""), steps, reduceUnstressed));
   });
   for (const [i, { key, after }] of tokens.entries()) {
     if (key === "the" && !pinned(key) && !after && vowel(words[i + 1]?.phones[0])) {
       words[i].phones = ["DH", "IY0"];
       words[i].source = "context";
+      words[i].steps?.push({ rule: "before-vowel" });
     }
   }
   return words;
