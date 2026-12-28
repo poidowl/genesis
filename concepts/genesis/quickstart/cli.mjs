@@ -110,6 +110,7 @@ function printHelp() {
   console.log(`Genesis Quickstart (FS01 + Sparkless v2 · 524s synthetic laws · 0 WASM · 0 human recordings)
 
 Commands:
+  g2p [--trace] [--strict] [--dictionary FILE] -- TEXT    English spelling to ARPAbet (no audio)
   say [text]                 Speak instantly via FS01 (132 B/10ms) + Sparkless v2 (default voice: orphan)
     --voice <spec|path>      orphan (default), hidamari, blend (orphan:0.6+yorukaze:0.4), or .vessel.json
     --laws <default|path>    default | empty | path to .lawbook.json
@@ -185,6 +186,10 @@ async function main() {
     return;
   }
 
+  if (cmd === "g2p") {
+    const { g2p } = await import("../english/g2p.mjs");
+    return g2p(rest);
+  }
   const { positional, flags } = parseArgs(rest);
 
   if (cmd === "domains") {
