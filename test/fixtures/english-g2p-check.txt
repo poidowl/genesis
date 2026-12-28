@@ -1,0 +1,48 @@
+fence F EH1 N S
+globe G L OW1 B
+shrimp SH R IH1 M P
+brake B R EY1 K
+steep S T IY1 P
+cloud K L AW1 D
+spoil S P OY1 L
+flint F L IH1 N T
+dusk D AH1 S K
+broom B R UW1 M
+shelf SH EH1 L F
+grape G R EY1 P
+stamped S T AE1 M P T
+kicked K IH1 K T
+waved W EY1 V D
+filled F IH1 L D
+rented R EH1 N T IH0 D
+folded F OW1 L D IH0 D
+tents T EH1 N T S
+drums D R AH1 M Z
+benches B EH1 N CH IH0 Z
+boxes B AA1 K S IH0 Z
+swimming S W IH1 M IH0 NG
+hiking HH AY1 K IH0 NG
+ribbon R IH1 B AH0 N
+spider S P AY1 D ER0
+tiger T AY1 G ER0
+hammer HH AE1 M ER0
+kitten K IH1 T AH0 N
+pillow P IH1 L OW0
+yellow Y EH1 L OW0
+hotel HH OW0 T EH1 L
+balloon B AH0 L UW1 N
+picnic P IH1 K N IH0 K
+window W IH1 N D OW0
+puzzle P AH1 Z AH0 L
+elephant EH1 L AH0 F AH0 N T
+tomato T AH0 M EY1 T OW0
+horizon HH ER0 AY1 Z AH0 N
+fantastic F AE0 N T AE1 S T IH0 K
+energy EH1 N ER0 JH IY0
+hospital HH AA1 S P IH0 T AH0 L
+bicycle B AY1 S IH0 K AH0 L
+umbrella AH0 M B R EH1 L AH0
+volcano V AA0 L K EY1 N OW0
+vacation V EY0 K EY1 SH AH0 N
+celebration S EH2 L AH0 B R EY1 SH AH0 N
+education EH2 JH AH0 K EY1 SH AH0 N

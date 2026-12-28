@@ -19,6 +19,16 @@ git clone https://github.com/poidowl/genesis && cd genesis && node genesis.mjs s
 python3 quickstart.py say
 ```
 
+### 英語の綴りから音素へ / English spelling to phones
+
+```sh
+node genesis.mjs g2p --trace "The planet moves."
+```
+
+[英語の読み規則と検証結果 / English G2P](concepts/genesis/english/README.md) ·
+発音記号、強勢、読みを選んだ規則を JSON で返します。音声は生成しません。
+The offline reader uses 233 independently authored entries and explicit rules. No CMUdict data is bundled.
+
 ## 二段構えの構成 / Two-Tier Architecture
 
 | 段 / Tier | 層 / Layer | 配布物 / Shipped File | サイズ / Size | 中身 / Contents |

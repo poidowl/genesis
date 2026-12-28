@@ -17,6 +17,11 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, "../../..");
 
 export const STANDALONE_FILES = Object.freeze([
+  "LICENSE",
+  "concepts/genesis/english/words.mjs",
+  "concepts/genesis/english/lexicon.mjs",
+  "concepts/genesis/english/g2p.mjs",
+  "concepts/genesis/english/README.md",
   // Leaf DSP, codec & anti-Goodhart ear meters
   "src/wav.mjs",
   "src/mimi_audit.mjs",
@@ -158,6 +163,8 @@ __pycache__/
 `;
 
 const ROOT_README = `# Genesis
+
+[English spelling to ARPAbet](concepts/genesis/english/README.md) · node genesis.mjs g2p "Bright stars"
 
 **二段構え（Bloody Genesis \`2.8.2-operators\`）: 読める純 JS フロントドア × 代数鍛造所（厳密 \`Z^7\` 次元型検査・Union-Find E-Graph・多引数連鎖律区間双対公理証明） × リー代数 \`VesselFlow\` × \`GVOX\` 単一 QR 声ゲノム × \`GBC v2\` 閉ループ双対勾配バイトコード VM × ネイティブ \`Blood v0.0.23\` 音声逆変換＆本番直結 5 モデル有界網羅モデル検査**
 
