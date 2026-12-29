@@ -52,6 +52,8 @@ No human recordings, downloaded dictionaries or neural weights are bundled.
 
 [オフラインの MIMI 取込手順](mimi/README.md) に沿って、本人が許諾した日本語 WAV から編集可能な規則表を作れます。抽出には Python 3.10+、NumPy、SciPy が必要です。読み上げには `say --lang ja --voicelaws` を使います。英語では日本語用の規則表は使えません。
 
+音素の推定だけを試すには `--analyze-only` を付けます。区間を注釈した別録音があれば `--references` で判定の見本を差し替えられます。
+
 ## For developers
 
 `npm test` also exercises MIMI from a fresh pack when Python 3.10+, NumPy and SciPy are available. Otherwise that test reports a skip. Run `node mimi/check.mjs` to require the importer check.

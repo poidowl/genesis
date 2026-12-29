@@ -47,6 +47,8 @@ def load_manifest(manifest_path: Path | str, require_phones: bool = True) -> lis
     base_dir = p.parent
     for idx, ln in enumerate(lines, 1):
         rec = json.loads(ln)
+        if not isinstance(rec, dict):
+            raise ValueError(f"Expected an object on manifest line {idx}")
         missing = [k for k in REQUIRED_MANIFEST_KEYS if k not in rec or rec[k] in (None, "")]
         if require_phones and ("phones" not in rec or not isinstance(rec["phones"], list) or not rec["phones"]):
             missing.append("phones")
@@ -61,6 +63,11 @@ def load_manifest(manifest_path: Path | str, require_phones: bool = True) -> lis
             wav_p = (base_dir / wav_p).resolve()
         if not wav_p.exists():
             raise ValueError(f"Missing WAV file referenced on line {idx}: {wav_p}")
+        if require_phones:
+            for phone in rec["phones"]:
+                if not isinstance(phone, dict) or any(type(phone.get(key)) is not int
+                                                     for key in ("start_sample", "end_sample")):
+                    raise ValueError(f"Expected integer sample endpoints on manifest line {idx}")
         item = dict(rec)
         item["resolved_wav_path"] = str(wav_p)
         records.append(item)
@@ -92,6 +99,19 @@ def resample_7phase(feats: dict, lo: int, hi: int) -> dict:
     return out
 
 
+def phase_fit(it: dict, entry: dict) -> np.ndarray:
+    """Per-phase standardized L1 costs shared by calibration and re-scoring."""
+    weights = {"shape": 1.0, "onset": 0.65, "periodicity": 0.85, "transition": 0.70}
+    return sum(
+        weights[g] * np.mean(np.abs(it[g] - entry["templates"][g]) / entry["scales"][g], axis=1)
+        for g in FEATURE_GROUPS
+    ) / sum(weights.values())
+
+
+class ReferenceOverlap(ValueError):
+    """A reference recording appears among the targets."""
+
+
 def check_no_split_leakage(bank: dict, records: list[dict], check_audio: bool = True) -> None:
     """Reject evaluation manifests that share IDs, source recordings, gain-scaled copies, or excerpts."""
     prov = bank.get("provenance", {})
@@ -104,27 +124,29 @@ def check_no_split_leakage(bank: dict, records: list[dict], check_audio: bool = 
     twhole_arr = np.asarray(train_whole, dtype=np.float64) if train_whole else None
 
     for rec in records:
-        rid = str(rec["recording_id"])
-        sid = str(rec["source_recording_id"])
+        rid = str(rec["recording_id"]) if "recording_id" in rec else None
+        sid = str(rec["source_recording_id"]) if "source_recording_id" in rec else None
         if rid in train_rec_ids:
-            raise ValueError(f"Train/eval contamination: duplicate recording_id '{rid}'")
+            raise ReferenceOverlap(f"Train/eval contamination: duplicate recording_id '{rid}'")
         if sid in train_src_ids:
-            raise ValueError(f"Train/eval contamination: shared source_recording_id '{sid}'")
+            raise ReferenceOverlap(f"Train/eval contamination: shared source_recording_id '{sid}'")
         if check_audio:
+            rid = rid or "unlabelled target"
             w = read_wav_pcm16(rec["resolved_wav_path"])
             if w["wav_sha256"] in train_sha:
-                raise ValueError(f"Train/eval contamination: identical WAV content for '{rid}'")
+                raise ReferenceOverlap(f"Train/eval contamination: identical WAV content for '{rid}'")
             sig = w["leakage_signature"]
             if sig["whole_env"] is not None and twhole_arr is not None:
                 diffs = np.max(np.abs(twhole_arr - np.asarray(sig["whole_env"], dtype=np.float64)[None, :]), axis=1)
                 if float(np.min(diffs)) < 0.025:
-                    raise ValueError(f"Train/eval contamination: gain-scaled copy of training audio detected in '{rid}'")
+                    raise ReferenceOverlap(f"Train/eval contamination: gain-scaled copy of training audio detected in '{rid}'")
             if sig["windows"] and tw_arr is not None:
                 ew = np.asarray(sig["windows"], dtype=np.float64)
-                mad = np.mean(np.abs(ew[:, None, :] - tw_arr[None, :, :]), axis=2)
-                mxd = np.max(np.abs(ew[:, None, :] - tw_arr[None, :, :]), axis=2)
-                if np.any((mad < 0.015) & (mxd < 0.035)):
-                    raise ValueError(f"Train/eval contamination: sliced excerpt of training audio detected in '{rid}'")
+                # Bound memory when checking a long target against many references.
+                for start in range(0, len(tw_arr), 128):
+                    diff = np.abs(ew[:, None, :] - tw_arr[None, start:start + 128, :])
+                    if np.any((diff.mean(axis=2) < 0.015) & (diff.max(axis=2) < 0.035)):
+                        raise ReferenceOverlap(f"Train/eval contamination: sliced excerpt of training audio detected in '{rid}'")
 
 
 def train_bank(
@@ -172,18 +194,20 @@ def train_bank(
             sym = str(item["symbol"])
             s_samp = int(item["start_sample"])
             e_samp = int(item["end_sample"])
-            if not (0 <= s_samp < e_samp):
+            if not (0 <= s_samp < e_samp <= feats["total_wav_samples"]):
                 raise ValueError(f"Invalid phone sample span [{s_samp}, {e_samp}) in {rec['recording_id']}")
             if prev_end > s_samp:
                 raise ValueError(f"Overlapping phone annotations in {rec['recording_id']}")
+            gap = prev_end >= 0 and s_samp > prev_end
             prev_end = e_samp
 
-            if sym in SILENCE_LABELS:
+            if gap or sym in SILENCE_LABELS:
                 if current_run:
                     pair_counts[f"{current_run[-1]}|#"] += 1
                     family_pair_counts[f"{family(current_run[-1])}|boundary"] += 1
                     current_run = []
-                continue
+                if sym in SILENCE_LABELS:
+                    continue
 
             if sym in excluded_p:
                 # Break run so excluded phone leaves zero trace in adjacent bigrams or features
@@ -317,22 +341,8 @@ def train_bank(
         entry["pitch_voiced_counts"] = pitch_obs.tolist()
 
         # Self-calibration of standardized L1 trajectory fit on training tokens
-        t_sh = np.asarray(entry["templates"]["shape"])
-        s_sh = np.asarray(entry["scales"]["shape"])
-        t_on = np.asarray(entry["templates"]["onset"])
-        s_on = np.asarray(entry["scales"]["onset"])
-        t_pe = np.asarray(entry["templates"]["periodicity"])
-        s_pe = np.asarray(entry["scales"]["periodicity"])
-        t_tr = np.asarray(entry["templates"]["transition"])
-        s_tr = np.asarray(entry["scales"]["transition"])
-
         for it in items:
-            c7 = (
-                1.0 * np.mean(np.abs(it["shape"] - t_sh) / s_sh, axis=1)
-                + 0.65 * np.mean(np.abs(it["onset"] - t_on) / s_on, axis=1)
-                + 0.85 * np.mean(np.abs(it["periodicity"] - t_pe) / s_pe, axis=1)
-                + 0.70 * np.mean(np.abs(it["transition"] - t_tr) / s_tr, axis=1)
-            ) / (1.0 + 0.65 + 0.85 + 0.70)
+            c7 = phase_fit(it, entry)
             calibration_costs.append(float(np.mean(c7)))
             calibration_peak2.append(float(np.max(0.5 * (c7[:-1] + c7[1:]))))
 

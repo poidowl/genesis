@@ -8,7 +8,8 @@ import time
 from typing import Any
 import numpy as np
 
-from . import HOP_MS, PHASES, VERSION, family
+from . import DEVOICED_VOWELS, HOP_MS, PHASES, UNVOICED_STOPS, VERSION, VOWELS, family
+from .bank import phase_fit, resample_7phase
 from .audit_rules import (
     build_genesis_events,
     detect_recurrent_patterns,
@@ -17,6 +18,7 @@ from .audit_rules import (
 )
 from .dsp import ERB_CENTERS_HZ, extract_features, measure_wav
 
+GEMINATE_ONSETS = UNVOICED_STOPS | {"s", "sh", "ch", "ts"}
 UNKNOWN_SYM = "?"
 SILENCE_SYM = "<sil>"
 NOISE_SYM = "<noise>"
@@ -730,6 +732,124 @@ def _merge_contiguous_nonspeech(
     return merged
 
 
+def _resolve_ties(trace, feats, tables, bank, cfg, closures):
+    """Resolve close fixed-span rivals without an order-dependent context update."""
+    limit = bank.get("calibration", {}).get("cost_q95")
+    labels = tables["state_labels"]
+    count, ctx = tables["p_count"], tables["ctx"]
+    if limit is None or count < 2 or cfg["force_all_withheld"] or cfg["force_all_known"]:
+        return {}
+    decisions = {}
+    for i, (a, b, k) in enumerate(trace):
+        d = b - a
+        if k >= count or labels[k] == "cl" or d < 2:
+            continue
+        left = trace[i - 1][2] if i else tables["boundary_idx"]
+        right = trace[i + 1][2] if i + 1 < len(trace) else tables["boundary_idx"]
+        costs = tables["costs"][b, d, :count]
+        total = costs + ctx[left, :count] + ctx[:count, right]
+        delta = (total - total.min()) / d
+        if delta[k] > cfg["uncertain_margin"] or np.partition(delta, 1)[1] > cfg["uncertain_margin"]:
+            continue
+        obs = resample_7phase(feats, a, b)
+        phase = [float(np.mean(phase_fit(obs, bank["phones"][q]))) for q in labels[:count]]
+        j, runner = map(int, np.argsort(phase, kind="stable")[:2])
+        gap = phase[runner] - phase[j]
+        acoustic = (costs[j] - tables["dur_pen"][d, j]) / d
+        if (labels[j] == "cl" or phase[j] >= limit or gap <= cfg["ambiguous_margin"]
+                or delta[j] > cfg["uncertain_margin"] or acoustic >= cfg["poor_fit_cost"]
+                or (i - 1 in closures and j != k)):
+            continue
+        decisions[i] = (j, dict(original=labels[k], cost=phase[j], limit=limit,
+                                rival=labels[runner], margin=gap, required_margin=cfg["ambiguous_margin"]))
+
+    # Adjacent changes would invalidate each other's context scores.
+    changes = {i for i, (j, _) in decisions.items() if trace[i][2] != j}
+    evidence = {}
+    for i, (j, detail) in decisions.items():
+        if i - 1 not in changes and i + 1 not in changes:
+            a, b, _ = trace[i]
+            trace[i] = a, b, j
+            evidence[i] = detail
+    return evidence
+
+
+def _shared_phone(seg, ranked_paths, margin):
+    a, b = seg["local_a"], seg["local_b"]
+    return all(
+        any(label == seg["symbol"] and lo * 2 <= a + b < hi * 2 and a * 2 <= lo + hi < b * 2
+            for label, (lo, hi) in zip(path["symbols"], path["spans"]))
+        for path in ranked_paths if path["excess_per_frame"] <= margin
+    )
+
+
+def _recover_closures(trace, feats, tables, bank, compiled, cfg):
+    """Revisit internal silence with both a closure and a release hypothesis."""
+    labels = tables["state_labels"]
+    if "cl" not in compiled["labels"] or cfg["force_all_withheld"] or cfg["force_all_known"]:
+        return {}
+    cl = labels.index("cl")
+    cal = bank.get("calibration", {})
+    if "cost_q90" not in cal:
+        return {}
+    cap = tables["costs"].shape[1] - 1
+    count = tables["p_count"]
+    ctx = tables["ctx"]
+    entry = bank["phones"]["cl"]
+    evidence = {}
+    for i in range(1, len(trace) - 2):
+        a, b, state = trace[i]
+        if state != tables["sil_idx"]:
+            continue
+        prev, _, left = trace[i - 1]
+        _, end, right = trace[i + 1]
+        following = trace[i + 2][2]
+        if (labels[left] not in VOWELS or labels[following] not in VOWELS | DEVOICED_VOWELS
+                or (right != tables["unk_idx"] and labels[right] not in GEMINATE_ONSETS)):
+            continue
+
+        # The first closure hop can contain vowel decay. Never take more
+        # than this hop or leave fewer than two for the preceding vowel.
+        start = a - 1
+        if start - prev < 2:
+            continue
+        best = None
+        for split in range(max(a + 1, end - cap), min(start + cap, end - 2) + 1):
+            d, release = split - start, end - split
+            if abs(np.log(d / compiled["med_dur"][cl])) > 2 * compiled["log_std"][cl]:
+                continue
+            obs = resample_7phase(feats, start, split)
+            # The last onset lane is relative energy. Reject a hard cut
+            # even if the middle of the gap matches the quiet template.
+            decay = (obs["onset"][0, -1] - compiled["t_onset"][cl, 0, -1]) / compiled["s_onset"][cl, 0, -1]
+            if abs(decay) > 2:
+                continue
+            fit = float(np.mean(phase_fit(obs, entry)))
+            if fit > cal["cost_q90"]:
+                continue
+
+            # Compete against the whole inventory before checking the class.
+            costs = tables["costs"][end, release, :count]
+            total = costs + ctx[cl, :count] + ctx[:count, following]
+            k = int(np.argmin(total))
+            acoustic = (costs[k] - tables["dur_pen"][release, k]) / release
+            if (labels[k] not in GEMINATE_ONSETS or acoustic > cfg["poor_fit_cost"]
+                    or abs(np.log(release / compiled["med_dur"][k])) > 2 * compiled["log_std"][k]):
+                continue
+            cost = fit * d + tables["dur_pen"][d, cl] + total[k]
+            if best is None or cost < best[0]:
+                best = cost, split, k, fit, acoustic, decay
+        if best is not None:
+            _, split, k, fit, acoustic, decay = best
+            trace[i - 1] = prev, start, left
+            trace[i] = start, split, cl
+            trace[i + 1] = split, end, k
+            evidence[i] = dict(original_silence=[a, b], release=labels[k],
+                               decay_z=float(decay), closure_cost=fit, closure_limit=cal["cost_q90"],
+                               release_cost=float(acoustic), release_limit=cfg["poor_fit_cost"])
+    return evidence
+
+
 def _segment_phase_indices(d: int) -> np.ndarray:
     phase_mid = 0.5 * (PHASES[1:] + PHASES[:-1])
     return np.searchsorted(phase_mid, (np.arange(d) + 0.5) / d)
@@ -911,6 +1031,11 @@ def _analyze_features(
 
         trace = _merge_contiguous_nonspeech(raw_trace, sil_idx, noi_idx)
 
+        closures, ties_by_segment = {}, {}
+        if mode == "free":
+            closures = _recover_closures(trace, crop, tables, bank, compiled, cfg)
+            ties_by_segment = _resolve_ties(trace, crop, tables, bank, cfg, closures)
+
         # Evaluate each segment in `trace`
         span_seg_records = []
         for idx_t, (a, b, k) in enumerate(trace):
@@ -1029,6 +1154,7 @@ def _analyze_features(
                     if others
                     else float("inf")
                 )
+                second_known = others[0] if others else None
                 if not cfg.get("force_all_known", False) and (
                     chosen_info["acoustic_per_frame"] > float(cfg["unknown_cost"])
                 ):
@@ -1043,6 +1169,8 @@ def _analyze_features(
                     st_name = "uncertain"
                     st_reason = "close_same_span_rival"
                     sym_val = None
+                    if idx_t in ties_by_segment and abs(same_span_margin) <= cfg["uncertain_margin"]:
+                        st_name, st_reason, sym_val = "known", "phase_fit", chosen_sym
                 else:
                     st_name = "known"
                     st_reason = "committed"
@@ -1065,6 +1193,13 @@ def _analyze_features(
                 score_breakdown=chosen_info,
                 fixed_span_candidates=fixed_cands,
             )
+            if idx_t in ties_by_segment:
+                rec_seg["phase_fit"] = ties_by_segment[idx_t]
+
+            if idx_t in closures:
+                rec_seg["closure"] = closures[idx_t]
+                if st_name == "known":
+                    rec_seg["status_reason"] = "closure_match"
             span_seg_records.append(rec_seg)
 
             # Segment-level poor_fit & ambiguous alerts
@@ -1185,6 +1320,14 @@ def _analyze_features(
                         )
                     )
 
+        if mode == "free" and not cfg["force_all_known"]:
+            for i, seg in enumerate(span_seg_records):
+                if seg["symbol"] != "cl":
+                    continue
+                if (i == 0 or i + 1 == len(trace) or labels[trace[i - 1][2]] not in VOWELS
+                        or labels[trace[i + 1][2]] not in GEMINATE_ONSETS):
+                    seg.update(status="uncertain", symbol=None, status_reason="unsupported_closure_context")
+
         # Variable-boundary multi-phone competing paths on contiguous 2- and 3-phone windows
         speech_indices = [
             i for i, r in enumerate(span_seg_records) if r["status"] in ("known", "uncertain", "unknown") and "local_a" in r
@@ -1255,17 +1398,28 @@ def _analyze_features(
                             evidence_id=first_seg["evidence_id"],
                         )
                     )
-                    # If margin is very tight in free/span mode, withhold contested segments as uncertain
+                    # If margin is very tight, withhold contested segments.
+                    tight = float(cfg["uncertain_margin"]) * 0.75
                     if (
                         mode in ("free", "span")
                         and not cfg.get("force_all_known", False)
-                        and riv["excess_per_frame"] <= float(cfg["uncertain_margin"]) * 0.75
+                        and riv["excess_per_frame"] <= tight
                     ):
                         for ii in idxs:
-                            if span_seg_records[ii]["status"] == "known":
-                                span_seg_records[ii]["status"] = "uncertain"
-                                span_seg_records[ii]["symbol"] = None
-                                span_seg_records[ii]["status_reason"] = "competing_multi_phone_segmentation"
+                            # A disputed boundary need not erase the whole
+                            # neighborhood. Keep only phones shared by every
+                            # close segmentation at both interval midpoints.
+                            seg = span_seg_records[ii]
+                            if seg["status"] != "known":
+                                continue
+                            if mode == "free" and _shared_phone(seg, ranked_paths, tight):
+                                obs = resample_7phase(crop, seg["local_a"], seg["local_b"])
+                                agreement = np.mean(phase_fit(obs, bank["phones"][seg["symbol"]]))
+                                if agreement <= bank.get("calibration", {}).get("cost_q95", 0):
+                                    seg["shared_cost"] = float(agreement)
+                                    continue
+                            seg.update(status="uncertain", symbol=None,
+                                       status_reason="competing_multi_phone_segmentation")
 
                 # Also check boundary transition anomaly between adjacent committed phones (e.g. `k -> a` transition)
                 if w_size == 2 and all(span_seg_records[ii]["state_k"] < p_count for ii in idxs):
