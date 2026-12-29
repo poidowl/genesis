@@ -130,3 +130,18 @@ test("Menu names, blended voices and saved settings select the same parameters",
   const replay = readFileSync(say("--lang", "en", "--voice", preset, "Hello.").saved);
   assert.ok(original.equals(replay));
 });
+
+test("Standalone pack includes the optional Japanese MIMI importer and can fit and speak", t => {
+  const { cwd } = sandbox(t);
+  const dir = join(cwd, "packed");
+  const pack = spawnSync(process.execPath, [entry, "pack", dir], { cwd, encoding: "utf8" });
+  assert.equal(pack.status, 0, pack.stderr);
+  assert.deepEqual(readdirSync(join(dir, "mimi")).sort(),
+    ["README.md", "bridge.mjs", "check.mjs", "fit.mjs", "fit.py", "mimi_phones", "references.mjs"]);
+  assert.deepEqual(readdirSync(join(dir, "mimi/mimi_phones")).sort(),
+    ["LICENSE", "__init__.py", "audit_rules.py", "bank.py", "dsp.py", "search.py"]);
+  const deps = spawnSync("python3", ["-c", "import sys, numpy, scipy; sys.exit(sys.version_info < (3, 10))"], { cwd });
+  if (deps.status !== 0) return t.skip("MIMI requires python3 >= 3.10, NumPy and SciPy");
+  const result = spawnSync(process.execPath, ["mimi/check.mjs"], { cwd: dir, encoding: "utf8" });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+});
