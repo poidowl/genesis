@@ -1,7 +1,7 @@
 {
   "name": "genesis-voice",
   "version": "2.8.2-operators",
-  "description": "Bloody Genesis (Two-Tier 2.8.2): 524s pure-JS FS01 + Sparkless v2 + Algebra Forge (Z^7 dim typecheck / Union-Find E-Graph / multivariable Clarke interval-dual prover) + VesselFlow Lie algebra + GVOX v1 QR DNA (<=2953 B) + GBC v2 closed-loop dual-autodiff forge + native Blood v0.0.23 engine, blind WAV inverse & production-connected 5-model exhaustive bounded model checker (0 WASM, 0 human recordings, default voice orphan, MIT)",
+  "description": "Offline English and Japanese speech synthesis. Inspect pronunciations, edit rules and render 48 kHz WAV with FS01 and Sparkless.",
   "type": "module",
   "main": "./concepts/genesis/quickstart/index.mjs",
   "bin": {
@@ -15,7 +15,8 @@
     "voices": "node genesis.mjs voices",
     "domains": "node genesis.mjs domains",
     "discover": "node genesis.mjs discover --mode ear --rounds 4 --out out/discovered.lawbook.json",
-    "test": "node --test test/quickstart.test.mjs test/english-g2p.test.mjs"
+    "test": "node --test test/quickstart.test.mjs test/english-g2p.test.mjs test/standalone.test.mjs",
+    "studio": "node tools/build-studio.mjs"
   },
   "license": "MIT",
   "author": "poidowl"

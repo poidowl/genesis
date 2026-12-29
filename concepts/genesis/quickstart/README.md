@@ -2,6 +2,9 @@
 
 96 文・**524.25 秒の純合成音声（人間録音 0 秒）**を倍音／息の 2 系統に完全分離して蒸留した本物の `{ U, A, P }` 規則表（[presets/orphan.voicelaws.json](./presets/orphan.voicelaws.json)）を、**Tier 1（読める玄関: Node.js 20+ のみ）**と **Tier 2（極限凝縮＆ネイティブ: 2,933 B 単一 QR 声ゲノム `GVOX v1`・閉ループ微分可能 `GBC v2` VM・任意 `Blood v0.0.23` 音声鍛造＆盲目逆変換＆本番コード直結 5 モデル有界網羅モデル検査）** の二段構えで提供する Genesis パッケージです。
 
+このページは日本語の合成と研究用コマンドの資料です。[最初の一声](../../../README.md) と [英語の発音・合成](../english/README.md) も参照できます。
+日本語の通常再生では、規則表の子音・文末・間の長さと音のつながりは計算結果だけに残ります。語尾の息は標準より増やした分が音に反映されます。
+
 ## 解決した壁
 
 1. **配布と倫理の壁**: 配布するのは純 JS / 純 Blood コードと、人間録音 0 秒・純合成由来の `orphan.voicelaws.json`、`orphan.gvox.txt`、`orphan.vessel.json`、`hidamari.vessel.json`、`default.lawbook.json` のみ（WASM 0 B、人間録音 0 B、ニューラル重み 0 B）。
@@ -47,4 +50,4 @@ node concepts/genesis/quickstart/cli.mjs inspect concepts/genesis/quickstart/pre
 node concepts/genesis/quickstart/cli.mjs pack /path/to/standalone-genesis
 ```
 
-オフライン単一 HTML スタジオは [web/index.html](./web/index.html) をそのままブラウザで開いて使えます。
+オフライン単一 HTML スタジオは [web/index.html](../../../web/index.html) をそのままブラウザで開いて使えます。

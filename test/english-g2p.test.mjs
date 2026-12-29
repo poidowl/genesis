@@ -109,16 +109,23 @@ test("Glide, final consonant versus syllabic l, and switchable reduction", () =>
   assert.ok(!off.steps.some(s => s.rule === "reduce"));
 });
 
-test("Pack includes the two reader modules, command, docs and MIT license, without evaluation data", t => {
+test("Pack includes the English reader and speech modules without evaluation data", t => {
   const dir = temp(t);
   execFileSync(process.execPath, ["genesis.mjs", "pack", dir], { cwd: root });
   const text = "I watched the little clock!";
   assert.deepEqual(cli([text], dir), cli([text]));
-  for (const name of ["LICENSE", "concepts/genesis/english/lexicon.mjs", "concepts/genesis/english/words.mjs"])
+  for (const name of ["LICENSE", "README.md", "web/index.html", "test/quickstart.test.mjs",
+    "test/standalone.test.mjs", "concepts/genesis/english/lexicon.mjs", "concepts/genesis/english/words.mjs"])
     assert.deepEqual(readFileSync(join(dir, name)), readFileSync(join(root, name)));
   assert.deepEqual(readdirSync(join(dir, "concepts/genesis/english")).sort(),
-    ["README.md", "g2p.mjs", "lexicon.mjs", "words.mjs"]);
-  assert.deepEqual(readdirSync(join(dir, "test")), ["quickstart.test.mjs"]);
+    ["README.md", "delivery.mjs", "g2p.mjs", "instrument.mjs", "lexicon.mjs", "phrasing.mjs",
+      "prosody.mjs", "settings.mjs", "speak.mjs", "words.mjs"]);
+  assert.deepEqual(readdirSync(join(dir, "test")).sort(), ["quickstart.test.mjs", "standalone.test.mjs"]);
+  const pkg = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
+  assert.equal(pkg.scripts.test, "node --test test/quickstart.test.mjs test/standalone.test.mjs");
+  const retry = spawnSync(process.execPath, ["genesis.mjs", "pack", dir], { cwd: root, encoding: "utf8" });
+  assert.equal(retry.status, 1);
+  assert.match(retry.stderr, /empty directory/);
 });
 
 test("Frozen diagnostics run through the CLI. All mismatches remain visible.", t => {

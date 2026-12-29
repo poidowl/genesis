@@ -3,7 +3,7 @@
  * Genesis Quickstart CLI — Full-Discharge pure-JS FS01 + Sparkless instant-speak & progressive fit.
  *
  * Usage:
- *   node genesis.mjs say [text] [--voice orphan|hidamari|blend|vessel.json] [--laws default|file.json]
+ *   node genesis.mjs say [text] [--lang ja|en] [--voice orphan|hidamari|blend|vessel.json] [--laws default|file.json]
  *                               [--voicelaws file.json] [--out out/genesis.wav] [--no-play] [--trace] [--json]
  *   node genesis.mjs fit <wav-or-dir...> [--kana <reading1|reading2|...>] [--base <existing.vessel.json>]
  *                                        [--base-voicelaws <existing.voicelaws.json>] [--weight 0.5]
@@ -20,6 +20,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
+import { parseArgs as parseOptions } from "node:util";
+import { parseCMU } from "../english/words.mjs";
 import { encodeWav } from "../../../src/wav.mjs";
 import { auditLawBook } from "../discovery/core.mjs";
 import { auditVesselPrivacy } from "../operators/vessel.mjs";
@@ -27,7 +29,6 @@ import { auditVesselFlowPrivacy } from "../operators/vessel_flow.mjs";
 import { auditVoiceLaws } from "./voicelaws_fit.mjs";
 import { DEFAULT_SENTENCE } from "./reading.mjs";
 import {
-  DEFAULT_LAWBOOK_PATH,
   DEFAULT_VESSEL_PATH,
   discoverQuickstartLaws,
   executeLawBookProgram,
@@ -87,6 +88,21 @@ function parseArgs(argv) {
   return { positional, flags };
 }
 
+// Parse speech flags by type. Boolean flags must never consume the next word.
+function parseSay(args) {
+  const options = {};
+  for (const key of ["lang", "voice", "renderer", "out", "seed", "laws", "voicelaws",
+    "flow", "style", "ending", "focus", "dictionary", "speed"]) options[key] = { type: "string" };
+  for (const key of ["no-play", "json", "trace", "strict", "no-reduction", "help"]) {
+    options[key] = { type: "boolean" };
+  }
+  const { positionals, values: flags } = parseOptions({ args, options, allowPositionals: true });
+  for (const [key, value] of Object.entries(flags)) {
+    if (typeof value === "string" && !value.trim()) throw Error("Missing value for --" + key);
+  }
+  return { positional: positionals, flags };
+}
+
 function tryPlay(wavPath) {
   const candidates = process.platform === "darwin"
     ? [["afplay", [wavPath]]]
@@ -107,19 +123,30 @@ function tryPlay(wavPath) {
 }
 
 function printHelp() {
-  console.log(`Genesis Quickstart (FS01 + Sparkless v2 · 524s synthetic laws · 0 WASM · 0 human recordings)
+  console.log(`Genesis • Offline speech / オフライン音声合成
+  node genesis.mjs say --lang en "Hello, world!"
+  node genesis.mjs say --lang ja "こんにちは！"
+  Open web/index.html to listen without a terminal. ブラウザでも試せます。
 
 Commands:
   g2p [--trace] [--strict] [--dictionary FILE] -- TEXT    English spelling to ARPAbet (no audio)
-  say [text]                 Speak instantly via FS01 (132 B/10ms) + Sparkless v2 (default voice: orphan)
-    --voice <spec|path>      orphan (default), hidamari, blend (orphan:0.6+yorukaze:0.4), or .vessel.json
-    --laws <default|path>    default | empty | path to .lawbook.json
-    --voicelaws <path>       Optional custom Genesis v1 .voicelaws.json
-    --flow <spec|path>       Optional Lie tangent flow (neutral|whisper_attack|warm_sigh|excited_swell|calm_settle|a:0.6+b:0.4|.json)
+  say [text]                 Write a 48 kHz WAV. Japanese is the default for existing scripts.
+    --lang ja|en             ja defaults to orphan, en defaults to kawaii
+    --style <name>           EN conversational (default), plain, lively, reflective
+    --ending <name>          EN auto, rise, fall, level, fall-rise
+    --focus <word number>    EN emphasis, counting from 1, or auto or none
+    --speed <ratio>          EN 0.6 to 1.65
+    --dictionary <path>      EN optional user-supplied ARPAbet pronunciations
+    --strict                 EN reject guesses
+    --no-reduction           EN skip weak-vowel reduction
+    --voice <spec|path>      kawaii, mellow, bounce, orphan, a blend or .vessel.json
+    --laws <default|path>    JA default | empty | path to .lawbook.json
+    --voicelaws <path>       JA custom Genesis v1 .voicelaws.json
+    --flow <spec|path>       JA voice movement (neutral|whisper_attack|warm_sigh|excited_swell|calm_settle|a:0.6+b:0.4|.json)
     --renderer fs01          Sole synthesis backend (FS01 + Sparkless v2, 48 kHz)
-    --out <path.wav>         Output WAV path (default: out/genesis-quickstart.wav)
-    --trace                  Print per-segment causal rule-firing trace
-    --json                   Print JSON summary
+    --out <path.wav>         WAV path (EN out/genesis-en.wav, JA out/genesis-quickstart.wav or out/genesis-custom.wav)
+    --trace                  Show readings, timing and rules
+    --json                   Print JSON summary without playback
     --no-play                Skip audio playback
 
   fit <wav-or-dir...>        Adapt .voicelaws.json ({U,A,P}) + ~700 B .vessel.json (+ .lawbook.json) from 1+ WAVs
@@ -190,7 +217,8 @@ async function main() {
     const { g2p } = await import("../english/g2p.mjs");
     return g2p(rest);
   }
-  const { positional, flags } = parseArgs(rest);
+  const { positional, flags } = cmd === "say" ? parseSay(rest) : parseArgs(rest);
+  if (cmd === "say" && flags.help) return printHelp();
 
   if (cmd === "domains") {
     console.log(JSON.stringify(listDiscoveryDomains(), null, 2));
@@ -587,7 +615,7 @@ async function main() {
       vesselBytes: res.vesselAudit.byteLength,
       vesselAuditOk: res.vesselAudit.ok,
       savedLaws: outLaws,
-      lawBookBytes: res.lawBookAudit.byteLength,
+      lawBookBytes: res.lawBookAudit?.byteLength,
       lawBookAuditOk: res.lawBookAudit.ok,
       savedVoiceLaws: outVoiceLaws,
       voiceLawsBytes: res.voiceLawsAudit.byteLength,
@@ -601,25 +629,52 @@ async function main() {
   }
 
   if (cmd === "say") {
-    const text = positional.length ? positional.join(" ") : DEFAULT_SENTENCE;
-    const renderer = String(flags.renderer ?? "fs01").toLowerCase();
-    const res = speakGenesis(text, {
-      voice: flags.voice ? String(flags.voice) : (flags.voicelaws ? undefined : DEFAULT_VESSEL_PATH),
-      laws: flags.laws ? String(flags.laws) : DEFAULT_LAWBOOK_PATH,
-      voiceLaws: flags.voicelaws ? String(flags.voicelaws) : null,
-      flow: flags.flow ? String(flags.flow) : null,
-      renderer,
-      seed: flags.seed ? Number(flags.seed) : 108,
-    });
-    const defaultOut = positional.length ? "out/genesis-custom.wav" : "out/genesis-quickstart.wav";
+    const lang = flags.lang ?? "ja";
+    const text = positional.length ? positional.join(" ") : undefined;
+    if (text !== undefined && !text.trim()) throw Error("Enter text to speak.");
+    const options = {
+      lang, voice: flags.voice, renderer: flags.renderer,
+      seed: flags.seed === undefined ? 108 : Number(flags.seed),
+      laws: flags.laws, voiceLaws: flags.voicelaws, flow: flags.flow,
+    };
+    if (lang === "en") {
+      Object.assign(options, {
+        dictionary: flags.dictionary ? parseCMU(fs.readFileSync(flags.dictionary, "utf8")) : undefined,
+        trace: flags.trace, strict: flags.strict, reduceUnstressed: !flags["no-reduction"],
+        style: flags.style, ending: flags.ending,
+        speed: flags.speed === undefined ? 1 : Number(flags.speed),
+        focus: flags.focus === undefined || ["auto", "none"].includes(flags.focus)
+          ? flags.focus : Number(flags.focus) - 1,
+      });
+    } else if (lang === "ja") {
+      for (const key of ["dictionary", "strict", "style", "ending", "focus", "no-reduction", "speed"]) {
+        if (flags[key] !== undefined) throw Error("--" + key + " requires --lang en.");
+      }
+      if (!flags.voice && !flags.voicelaws) options.voice = DEFAULT_VESSEL_PATH;
+    }
+    const res = speakGenesis(text, options);
+    const defaultOut = lang === "en" ? "out/genesis-en.wav" :
+      positional.length ? "out/genesis-custom.wav" : "out/genesis-quickstart.wav";
     const outPath = path.resolve(String(flags.out ?? defaultOut));
+    const dest = fs.statSync(outPath, { throwIfNoEntry: false });
+    if (dest) {
+      for (const key of ["dictionary", "voice", "voicelaws", "laws"]) {
+        if (!flags[key] || (["voice", "voicelaws"].includes(key) && isGvoxSpell(flags[key]))) continue;
+        const input = fs.statSync(flags[key], { throwIfNoEntry: false });
+        if (input && input.dev === dest.dev && input.ino === dest.ino) {
+          throw Error("Choose different paths for --out and --" + key + ".");
+        }
+      }
+    }
     fs.mkdirSync(path.dirname(outPath), { recursive: true });
     fs.writeFileSync(outPath, encodeWav(res.wav, res.sampleRate));
 
     if (flags.json) {
       console.log(JSON.stringify({
-        saved: outPath,
-        text: res.text,
+        saved: outPath, lang,
+        text: res.text, style: res.style, estimated: res.estimated,
+        words: flags.trace ? res.words : undefined,
+        phrases: flags.trace ? res.phrases : undefined,
         reading: res.reading,
         renderer: res.renderer,
         durationSec: res.durationSec,
@@ -631,14 +686,25 @@ async function main() {
         vesselBytes: res.vesselAudit.byteLength,
         flow: res.flow?.name ?? null,
         flowAuditOk: res.flowAudit ? res.flowAudit.ok : null,
-        lawBookRules: res.lawBook.rules.length,
-        lawBookBytes: res.lawBookAudit.byteLength,
+        lawBookRules: res.lawBook?.rules.length,
+        lawBookBytes: res.lawBookAudit?.byteLength,
         mimiSolo: res.metrics.mimiSolo,
         crossBandLink: res.metrics.crossBandLink,
         trace: flags.trace ? res.trace : undefined,
       }, null, 2));
     } else {
-      console.log(text);
+      if (lang === "en") {
+        console.log(res.text);
+        console.log(`Saved ${outPath} · ${res.durationSec.toFixed(2)} s · ${res.vessel.name} · FS01 + Sparkless · 48 kHz`);
+        if (res.estimated.length) console.log("Estimated pronunciations: " + res.estimated.join(", "));
+        if (flags.trace) {
+          console.table(res.words.map(w => ({ word: w.word, phones: w.phones.join(" "), source: w.source })));
+          console.table(res.trace);
+        }
+        if (!flags["no-play"] && !tryPlay(outPath)) console.log("Open the WAV file to listen.");
+        return;
+      }
+      console.log(res.text);
       console.log(`読み: ${res.reading}`);
       console.log(`保存: ${outPath} (${res.durationSec.toFixed(2)}s, ${res.sampleRate} Hz, FS01+SPARKLESS)`);
       const flowPart = res.flow ? ` | 流: ${res.flow.name}` : "";
