@@ -27,6 +27,7 @@ export const STANDALONE_FILES = Object.freeze([
   "mimi/fit.py",
   "mimi/mimi_phones/LICENSE",
   "mimi/mimi_phones/__init__.py",
+  "mimi/mimi_phones/acoustics.py",
   "mimi/mimi_phones/audit_rules.py",
   "mimi/mimi_phones/bank.py",
   "mimi/mimi_phones/dsp.py",

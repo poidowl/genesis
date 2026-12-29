@@ -260,6 +260,7 @@ def extract_features(
     origin_sample: int = 0,
     remainder_samples: int = 0,
     clipped_samples: int = 0,
+    *, measure_background: bool = False,
 ) -> dict:
     """Compute inspectable 10 ms DSP feature trajectories without WORLD or neural models."""
     x = np.asarray(samples, dtype=np.float64)
@@ -378,7 +379,7 @@ def extract_features(
         if not np.isfinite(arr).all():
             raise ValueError("Non-finite DSP feature encountered")
 
-    return dict(
+    result = dict(
         sr=sr,
         hop_samples=hop_samples,
         origin_sample=int(origin_sample),
@@ -396,12 +397,21 @@ def extract_features(
         spectral_flatness=spectral_flatness,
         diagnostics=diagnostics,
     )
+    if measure_background:
+        # Use pre-lifter band power so a filled-in valley cannot masquerade
+        # as evidence for a neighboring band. Nothing is subtracted from PCM.
+        levels = 10 * np.log10(np.maximum(1e-14, pow_spec @ ERB_FB.T))
+        quiet = db <= np.quantile(db, 0.20)
+        excess = levels - np.median(levels[quiet], axis=0)
+        result["band_excess_db"] = np.max((excess[:, :-1] + excess[:, 1:]) * 0.5, axis=1)
+    return result
 
 
 def measure_wav(
     path: Path | str,
     start_sample: int = 0,
     end_sample: int | None = None,
+    *, measure_background: bool = False,
 ) -> dict:
     w = read_wav_pcm16(path, start_sample=start_sample, end_sample=end_sample)
     feats = extract_features(
@@ -410,6 +420,7 @@ def measure_wav(
         origin_sample=w["origin_sample"],
         remainder_samples=w["remainder_samples"],
         clipped_samples=w["clipped_samples"],
+        measure_background=measure_background,
     )
     feats["total_wav_samples"] = w["total_wav_samples"]
     feats["requested_end_sample"] = w["requested_end_sample"]

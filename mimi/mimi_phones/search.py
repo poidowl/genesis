@@ -150,8 +150,14 @@ def compute_frame_component_distances(feats_crop: dict, compiled: dict) -> dict:
 
     def _l1_norm(obs: np.ndarray, tmpl: np.ndarray, sc: np.ndarray) -> np.ndarray:
         # obs: (N, D), tmpl: (P, 7, D), sc: (P, 7, D) -> (N, P, 7)
-        diff = np.abs(obs[:, None, None, :] - tmpl[None, :, :, :]) / sc[None, :, :, :]
-        return np.mean(diff, axis=-1)
+        # Do not allocate a full 30-second x phones x phases x bands temporary.
+        distances = np.empty((n, p, len(PHASES)), dtype=np.float64)
+        for start in range(0, n, 128):
+            part = obs[start:start + 128, None, None, :] - tmpl
+            np.abs(part, out=part)
+            part /= sc
+            distances[start:start + len(part)] = np.mean(part, axis=-1)
+        return distances
 
     d_shape = _l1_norm(feats_crop["shape"], compiled["t_shape"], compiled["s_shape"])
     d_onset = _l1_norm(feats_crop["onset"], compiled["t_onset"], compiled["s_onset"])
@@ -184,6 +190,7 @@ def build_segment_cost_tables(
     compiled: dict,
     cfg: dict,
     include_non_speech: bool = False,
+    *, include_component_sums: bool = True,
 ) -> dict:
     """Build exact segment cost tensors costs[end, dur, state] via phase prefix sums."""
     comp = compute_frame_component_distances(feats_crop, compiled)
@@ -206,7 +213,7 @@ def build_segment_cost_tables(
 
     prefixes = {
         g: np.concatenate([np.zeros((1, p, 7)), comp[g].cumsum(axis=0)], axis=0)
-        for g in comp
+        for g in comp if include_component_sums
     }
     pref_total = np.concatenate([np.zeros((1, p, 7)), weighted_frame.cumsum(axis=0)], axis=0)
 
@@ -226,7 +233,7 @@ def build_segment_cost_tables(
     s_total = len(state_labels)
     costs = np.full((n + 1, cap + 1, s_total), np.inf, dtype=np.float64)
     dur_pen = np.full((cap + 1, s_total), np.inf, dtype=np.float64)
-    comp_sums = {g: np.full((n + 1, cap + 1, p), np.inf, dtype=np.float64) for g in comp}
+    comp_sums = {g: np.full((n + 1, cap + 1, p), np.inf, dtype=np.float64) for g in prefixes}
 
     phase_mid = 0.5 * (PHASES[1:] + PHASES[:-1])
     for d in range(1, cap + 1):
@@ -239,14 +246,14 @@ def build_segment_cost_tables(
         dur_pen[d, :p] = pen_p
 
         acc = np.zeros((steps, p), dtype=np.float64)
-        acc_g = {g: np.zeros((steps, p), dtype=np.float64) for g in comp}
+        acc_g = {g: np.zeros((steps, p), dtype=np.float64) for g in prefixes}
         for k, (a_e, b_e) in enumerate(zip(edges[:-1], edges[1:])):
             if a_e != b_e:
                 acc += pref_total[b_e : b_e + steps, :, k] - pref_total[a_e : a_e + steps, :, k]
-                for g in comp:
+                for g in prefixes:
                     acc_g[g] += prefixes[g][b_e : b_e + steps, :, k] - prefixes[g][a_e : a_e + steps, :, k]
         costs[d:, d, :p] = acc + pen_p[None, :]
-        for g in comp:
+        for g in prefixes:
             comp_sums[g][d:, d, :] = acc_g[g]
 
         if unk_idx is not None:
@@ -267,6 +274,12 @@ def build_segment_cost_tables(
             0.18 + 0.015 * np.maximum(0.0, db - (sil_thr - 12.0)),
             0.36 + 0.42 * (db - sil_thr),
         )
+        # Whole-frame RMS can hide an onset inside a loud, narrow background.
+        # A pair of neighboring ERB bins above their own floor raises the
+        # price of silence only. It cannot promote any specific phone.
+        if "band_excess_db" in feats_crop:
+            band_cost = 0.18 + 0.42 * np.maximum(0, feats_crop["band_excess_db"] - 8.0)
+            sil_frame = np.maximum(sil_frame, band_cost)
         sil_pref = np.r_[0.0, np.cumsum(sil_frame)]
 
         # Non-speech noise cost: active energy, low periodicity, flat/low-contrast spectrum
@@ -1001,6 +1014,8 @@ def _analyze_features(
             compiled,
             cfg,
             include_non_speech=(mode == "free"),
+            # Segment diagnostics read frame_comp directly.
+            include_component_sums=False,
         )
         labels = tables["state_labels"]
         p_count = tables["p_count"]
