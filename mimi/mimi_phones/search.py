@@ -16,7 +16,7 @@ from .audit_rules import (
     inspect_rules_table,
     recording_condition_candidates,
 )
-from .dsp import ERB_CENTERS_HZ, extract_features, measure_wav
+from .dsp import ERB_CENTERS_HZ, count_clipped_pcm16, extract_features, measure_wav
 
 GEMINATE_ONSETS = UNVOICED_STOPS | {"s", "sh", "ch", "ts"}
 UNKNOWN_SYM = "?"
@@ -887,7 +887,7 @@ def analyze_waveform(
     t0 = time.perf_counter()
     x = np.asarray(samples, dtype=np.float64)
     pcm_i16 = np.clip(np.rint(x * 32768.0), -32768, 32767).astype("<i2")
-    clipped = int(np.sum(np.abs(pcm_i16) >= 32760))
+    clipped = count_clipped_pcm16(pcm_i16)
     sha = hashlib.sha256(pcm_i16.tobytes()).hexdigest()
     feats = extract_features(x, sr, origin_sample=origin_sample, clipped_samples=clipped)
     feats["total_wav_samples"] = int(origin_sample + len(x))

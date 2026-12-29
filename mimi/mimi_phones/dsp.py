@@ -116,6 +116,11 @@ def audio_leakage_signature(samples: np.ndarray, sr: int) -> dict:
     return {"whole_env": whole_env, "windows": windows}
 
 
+def count_clipped_pcm16(pcm: np.ndarray) -> int:
+    """Count both rails without overflowing abs(int16(-32768))."""
+    return int(np.count_nonzero((pcm <= -32760) | (pcm >= 32760)))
+
+
 def read_wav_pcm16(
     path: Path | str,
     start_sample: int = 0,
@@ -134,6 +139,8 @@ def read_wav_pcm16(
         if sr < 16000 or sr % 100 != 0:
             raise ValueError(f"Expected sample rate >= 16000 Hz divisible by 100, got {sr}")
         raw = w.readframes(total_samples)
+        if len(raw) != total_samples * sampwidth:
+            raise ValueError(f"Truncated WAV: expected {total_samples * sampwidth} PCM bytes, got {len(raw)}")
 
     pcm_i16 = np.frombuffer(raw, dtype="<i2")
     stop = total_samples if end_sample is None else int(end_sample)
@@ -151,7 +158,7 @@ def read_wav_pcm16(
     usable_end = start + full_frames * hop_samples
     excerpt_i16 = pcm_i16[start:usable_end]
     samples = excerpt_i16.astype(np.float64) / 32768.0
-    clipped_samples = int(np.sum(np.abs(excerpt_i16) >= 32760))
+    clipped_samples = count_clipped_pcm16(excerpt_i16)
 
     return dict(
         samples=samples,

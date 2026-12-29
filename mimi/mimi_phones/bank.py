@@ -149,6 +149,44 @@ def check_no_split_leakage(bank: dict, records: list[dict], check_audio: bool = 
                         raise ReferenceOverlap(f"Train/eval contamination: sliced excerpt of training audio detected in '{rid}'")
 
 
+def _phone_boundaries(rec: dict, feats: dict, excluded: set[str]) -> dict[int, int]:
+    """Round shared endpoints once, resolving half-hop ties without reusing frames."""
+    hop, n_frames = feats["hop_samples"], feats["n_frames"]
+    rid = rec["recording_id"]
+    widths = {}
+    prev_end = -1
+    for item in rec["phones"]:
+        start, end = item["start_sample"], item["end_sample"]
+        if type(start) is not int or type(end) is not int or not (0 <= start < end <= feats["total_wav_samples"]):
+            raise ValueError(f"Invalid phone sample span [{start}, {end}) in {rid}")
+        if prev_end > start:
+            raise ValueError(f"Overlapping phone annotations in {rid}")
+        # Each endpoint carries the minimum width of the interval ending there.
+        widths.setdefault(start, 0)
+        sym = str(item["symbol"])
+        widths[end] = int(sym not in SILENCE_LABELS and sym not in excluded)
+        prev_end = end
+
+    # Reserve room for later phones first. Only an exact half hop has two
+    # nearest choices. An incomplete tail cannot supply an extra frame.
+    latest = n_frames
+    bounds = {}
+    for sample, width in reversed(widths.items()):
+        q, r = divmod(sample, hop)
+        latest = min(latest, q + (2 * r >= hop))
+        if latest < min(n_frames, q + (2 * r > hop)):
+            raise ValueError(f"Cannot represent phone annotations on the {HOP_MS} ms grid in {rid} at sample {sample}")
+        bounds[sample] = latest
+        latest -= width
+
+    # Keep the original round-to-even choice wherever it is feasible.
+    previous = 0
+    for sample, width in widths.items():
+        previous = max(previous + width, min(bounds[sample], round(sample / hop)))
+        bounds[sample] = previous
+    return bounds
+
+
 def train_bank(
     records: list[dict],
     exclude_phones: set[str] | frozenset[str] = frozenset(),
@@ -173,8 +211,7 @@ def train_bank(
 
     for rec in records:
         feats = measure_wav(rec["resolved_wav_path"])
-        hop = feats["hop_samples"]
-        n_frames = feats["n_frames"]
+        bounds = _phone_boundaries(rec, feats, excluded_p)
         rec_ids.append(str(rec["recording_id"]))
         src_ids.append(str(rec["source_recording_id"]))
         sha_list.append(feats["wav_sha256"])
@@ -192,12 +229,7 @@ def train_bank(
         prev_end = -1
         for item in rec["phones"]:
             sym = str(item["symbol"])
-            s_samp = int(item["start_sample"])
-            e_samp = int(item["end_sample"])
-            if not (0 <= s_samp < e_samp <= feats["total_wav_samples"]):
-                raise ValueError(f"Invalid phone sample span [{s_samp}, {e_samp}) in {rec['recording_id']}")
-            if prev_end > s_samp:
-                raise ValueError(f"Overlapping phone annotations in {rec['recording_id']}")
+            s_samp, e_samp = item["start_sample"], item["end_sample"]
             gap = prev_end >= 0 and s_samp > prev_end
             prev_end = e_samp
 
@@ -217,10 +249,7 @@ def train_bank(
             if not allow_custom_labels and sym not in PHONES:
                 raise ValueError(f"Unsupported phone symbol '{sym}' in {rec['recording_id']}")
 
-            lo = int(round(s_samp / hop))
-            hi = int(round(e_samp / hop))
-            lo = max(0, min(lo, n_frames - 1))
-            hi = max(lo + 1, min(hi, n_frames))
+            lo, hi = bounds[s_samp], bounds[e_samp]
             sampled = resample_7phase(feats, lo, hi)
             token_pool[sym].append(
                 dict(
