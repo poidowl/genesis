@@ -46,14 +46,15 @@ def main():
     external = args.references or args.candidate_references
     banks = {}
     try:
-        profile = background_profile(args.background, files) if args.background else None
+        annotated = load_manifest(external) if external else []
+        profile = background_profile(args.background, files, annotated) if args.background else None
         groups = [] if args.references else ["standard"] if args.standard_only else ["standard", "lower"]
         if external:
             groups.append("external")
         for group in groups:
             with tempfile.TemporaryDirectory() as tmp:
                 if group == "external":
-                    records = load_manifest(external)
+                    records = annotated
                     original = train_bank(records)
                     if args.candidate_references and not set("aiueo").issubset(original["phones"]):
                         raise ValueError("candidate must include all five voiced vowels")
@@ -101,6 +102,7 @@ def main():
             trace["spread_db"] = float(high - low)
             if profile and high - low < 6:
                 result = dict(alerts=[], segments=[dict(lo=0, hi=features["n_frames"],
+                              start_sample=features["origin_sample"], end_sample=features["analyzed_end_sample"],
                               status="uncertain", symbol=None, status_reason="low_contrast")])
             else:
                 result = _analyze_features(features, bank, mode="free")

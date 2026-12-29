@@ -139,7 +139,7 @@ test("Standalone pack includes the optional Japanese MIMI importer and can fit a
   assert.deepEqual(readdirSync(join(dir, "mimi")).sort(),
     ["README.md", "bridge.mjs", "check.mjs", "fit.mjs", "fit.py", "mimi_phones", "references.mjs"]);
   assert.deepEqual(readdirSync(join(dir, "mimi/mimi_phones")).sort(),
-    ["LICENSE", "__init__.py", "audit_rules.py", "bank.py", "dsp.py", "search.py"]);
+    ["LICENSE", "__init__.py", "acoustics.py", "audit_rules.py", "bank.py", "dsp.py", "search.py"]);
   const deps = spawnSync("python3", ["-c", "import sys, numpy, scipy; sys.exit(sys.version_info < (3, 10))"], { cwd });
   if (deps.status !== 0) return t.skip("MIMI requires python3 >= 3.10, NumPy and SciPy");
   const result = spawnSync(process.execPath, ["mimi/check.mjs"], { cwd: dir, encoding: "utf8" });

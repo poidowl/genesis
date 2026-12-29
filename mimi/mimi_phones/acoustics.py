@@ -6,7 +6,7 @@ import numpy as np
 from scipy.io import wavfile
 from scipy.signal import welch
 
-from .bank import check_no_split_leakage
+from .bank import ReferenceOverlap, check_no_split_leakage
 from .dsp import read_wav_pcm16
 
 
@@ -25,7 +25,7 @@ def select_bank(features, banks):
             scores[name] = float(np.median(distances))
     selected = min(scores, key=scores.get) if scores else next(iter(banks))
     return banks[selected], dict(selected=selected, median_distance_db=scores,
-                                 frames_used=len(shape), bank_sha256=banks[selected]["bank_sha256"])
+                                 frames_used=len(shape) if scores else 0, bank_sha256=banks[selected]["bank_sha256"])
 
 
 def read_clip(path, minimum=0.1):
@@ -42,7 +42,15 @@ def contrast_db(wav):
     return float(np.clip(10 * np.log10((power.mean() + 1e-14) / (quiet.mean() + 1e-14)), 0, 60))
 
 
-def background_profile(path, files):
+def _exact_excerpt(a, b):
+    # Steady noise often has no variable envelope windows to compare.
+    if a["sr"] != b["sr"]:
+        return False
+    short, long = sorted([a["samples"], b["samples"]], key=len)
+    return short.tobytes() in long.tobytes()
+
+
+def background_profile(path, files, external=()):
     """Learn color from separate room tone and relative level from this recording session."""
     room = read_clip(path, minimum=0.5)
     if room["clipped_samples"]:
@@ -54,17 +62,30 @@ def background_profile(path, files):
     sig = room["leakage_signature"]
     provenance = dict(wav_sha256s=[room["wav_sha256"]], window_envelopes=sig["windows"],
                       whole_envelopes=[] if sig["whole_env"] is None else [sig["whole_env"]])
+    def independent(file, wav):
+        if _exact_excerpt(room, wav):
+            raise ReferenceOverlap("calibration overlaps a recording")
+        check_no_split_leakage(dict(provenance=provenance), [dict(resolved_wav_path=file)])
+
+    for record in external:
+        file = record["resolved_wav_path"]
+        independent(file, read_wav_pcm16(file))
     ratios = []
+    valid = 0
     for file in files:
         try:
             wav = read_clip(file)
         except (ValueError, wave.Error, EOFError, OSError):
             continue  # fit.py records each rejected clip separately
-        check_no_split_leakage(dict(provenance=provenance), [dict(resolved_wav_path=file)])
-        ratios.append(contrast_db(wav))
-    if not ratios:
+        independent(file, wav)
+        valid += 1
+        power = np.mean(wav["samples"].reshape(-1, wav["hop_samples"]) ** 2, axis=1)
+        low, high = np.quantile(10 * np.log10(np.maximum(power, 1e-12)), [0.10, 0.90])
+        if high - low >= 6:
+            ratios.append(contrast_db(wav))
+    if not valid:
         raise ValueError("no valid calibration targets")
-    return freq, psd, float(np.median(ratios)), room["wav_sha256"]
+    return freq, psd, float(np.median(ratios)) if ratios else 0.0, room["wav_sha256"]
 
 
 def color_references(records, profile, folder):
