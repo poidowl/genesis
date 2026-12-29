@@ -33,6 +33,7 @@ The command line keeps Japanese as its default for existing scripts.
 | Keep one voice across languages | Choose a voice in the studio, or add `--voice mellow` to both commands. Run `node genesis.mjs voices` for names. |
 | Blend two voices | Open **Mix two voices** or use `--voice "hidamari:70+mellow:30"`. Reuse a downloaded voice with `--voice genesis.vessel.json`. |
 | See the decisions behind a line | Open **See the reading and rules** or add `--trace --json` to `say`. |
+| Get an experimental phonetic reading of Japanese audio | Run [MIMI recognition](mimi/ASR.md) on local WAVs. |
 | Check English spelling without audio | Run `node genesis.mjs g2p --trace "The planet moves."`. |
 | Work with a local Japanese recording | Use `fit` with material you have permission to use. See the [Japanese guide](concepts/genesis/quickstart/README.md). |
 

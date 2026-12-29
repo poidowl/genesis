@@ -137,11 +137,13 @@ test("Standalone pack includes the optional Japanese MIMI importer and can fit a
   const pack = spawnSync(process.execPath, [entry, "pack", dir], { cwd, encoding: "utf8" });
   assert.equal(pack.status, 0, pack.stderr);
   assert.deepEqual(readdirSync(join(dir, "mimi")).sort(),
-    ["README.md", "bridge.mjs", "check.mjs", "fit.mjs", "fit.py", "mimi_phones", "references.mjs"]);
+    ["ASR.md", "README.md", "bridge.mjs", "check.mjs", "fit.mjs", "fit.py", "mimi_phones", "recognize.py", "references.mjs"]);
   assert.deepEqual(readdirSync(join(dir, "mimi/mimi_phones")).sort(),
-    ["LICENSE", "__init__.py", "acoustics.py", "audit_rules.py", "bank.py", "dsp.py", "search.py"]);
+    ["LICENSE", "__init__.py", "acoustics.py", "audit_rules.py", "bank.py", "dsp.py", "kana.py", "recognition.py", "search.py"]);
   const deps = spawnSync("python3", ["-c", "import sys, numpy, scipy; sys.exit(sys.version_info < (3, 10))"], { cwd });
   if (deps.status !== 0) return t.skip("MIMI requires python3 >= 3.10, NumPy and SciPy");
+  const help = spawnSync("python3", ["-B", "mimi/recognize.py", "--help"], { cwd: dir, encoding: "utf8" });
+  assert.equal(help.status, 0, help.stderr);
   const result = spawnSync(process.execPath, ["mimi/check.mjs"], { cwd: dir, encoding: "utf8" });
   assert.equal(result.status, 0, result.stdout + result.stderr);
 });
