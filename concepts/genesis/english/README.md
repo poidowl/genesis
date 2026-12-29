@@ -1,6 +1,23 @@
-# English spelling to ARPAbet
+# English pronunciation and speech
 
-Use Node.js 20+ with no dependencies. The English command returns phone data and never plays audio.
+Use Node.js 20+ with no dependencies. Use `say --lang en` to render speech. Use `g2p` for phone data alone.
+
+```sh
+node genesis.mjs say --lang en "I record a record." --voice kawaii --no-play --out record.wav
+node genesis.mjs say --lang en "The planet moves." --style lively --focus 2 --ending fall --trace --json
+```
+
+The [speech planner](speak.mjs) uses the reader below, groups words into phrases and
+assigns stress, timing and articulation. The planner and hand-shaped voices come from
+the MIT Genesis English prototype. The pronunciation data is the independent list below.
+The [shared renderer](../quickstart/speech.mjs) turns this plan into a 48 kHz WAV.
+
+- `--style` accepts conversational, plain, lively or reflective. `--speed` ranges from 0.6 to 1.65.
+- `--focus` accepts auto, none or a spoken word number starting at 1. The JavaScript API counts from 0.
+- `--ending` accepts auto, rise, fall, fall-rise or level.
+- Both English commands support `--no-reduction`, `--strict`, `--trace` and `--dictionary FILE`.
+
+### Readings only
 
 ```sh
 node genesis.mjs g2p --trace "I record a record. The planet moves."
@@ -50,7 +67,7 @@ common punctuation. Unsupported characters produce an error.
 
 ### Optional external readings
 
-Only the Node [command](g2p.mjs) reads files. `--dictionary FILE` reads a user-selected UTF-8
+Both Node commands accept local files. `--dictionary FILE` reads a user-selected UTF-8
 file for that invocation. One entry per line, word followed by space-separated ARPAbet.
 `parseCMU(text)` keeps the first pronunciation of a spelling, accepts numbered variants
 and rejects unknown phone symbols. The file stays outside the package.
