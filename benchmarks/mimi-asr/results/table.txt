@@ -1,0 +1,48 @@
+dev MIMI-synth 654 509 496 0 158 kana 664 311 exact 0
+dev MIMI-shared 385 509 286 75 24 kana 288 311 exact 0
+dev MIMI-24 134 509 82 34 18 kana 129 311 exact 0
+dev MIMI-120 94 509 50 29 15 kana 94 311 exact 0
+dev MIMI-120-diag 159 509 93 36 30 kana 155 311 exact 0
+dev HuBERT-CTC 1 509 1 0 0 kana 1 311 exact 11
+dev Whisper-tiny+G2P 32 509 20 10 2 kana 24 311 exact 3
+fresh R3-24-symbol 604 1118 204 395 5 kana 467 658 exact 0
+fresh R3-24-top_candidate 536 1118 371 94 71 kana 508 658 exact 0
+fresh MIMI-synth 1402 1118 1072 0 330 kana 1436 658 exact 0
+fresh MIMI-shared 827 1118 630 128 69 kana 613 658 exact 0
+fresh MIMI-24 295 1118 187 55 53 kana 289 658 exact 0
+fresh MIMI-120 208 1118 126 50 32 kana 212 658 exact 0
+fresh MIMI-120-diag 374 1118 248 59 67 kana 333 658 exact 0
+fresh HuBERT-CTC 3 1118 3 0 0 kana 3 658 exact 21
+fresh Whisper-tiny+G2P 72 1118 52 10 10 kana 60 658 exact 5
+confirm R3-24-symbol 457 820 171 275 11 kana 388 487 exact 0
+confirm R3-24-top_candidate 407 820 288 47 72 kana 386 487 exact 0
+confirm MIMI-synth 985 820 800 0 185 kana 996 487 exact 0
+confirm MIMI-shared 620 820 468 109 43 kana 461 487 exact 0
+confirm MIMI-24 228 820 144 48 36 kana 210 487 exact 0
+confirm MIMI-120 150 820 78 47 25 kana 142 487 exact 0
+confirm MIMI-120-diag 266 820 172 38 56 kana 245 487 exact 0
+confirm HuBERT-CTC 0 820 0 0 0 kana 0 487 exact 18
+confirm Whisper-tiny+G2P 58 820 30 7 21 kana 44 487 exact 4
+multi R3-24-symbol 417 556 176 240 1 kana 331 364 exact 0
+multi R3-24-top_candidate 398 556 327 40 31 kana 337 364 exact 0
+multi MIMI-synth 723 556 525 0 198 kana 736 364 exact 0
+multi MIMI-shared 421 556 309 87 25 kana 322 364 exact 0
+multi MIMI-24 334 556 246 42 46 kana 282 364 exact 0
+multi MIMI-120 307 556 234 32 41 kana 250 364 exact 0
+multi MIMI-120-diag 336 556 249 28 59 kana 280 364 exact 0
+multi HuBERT-CTC 55 556 1 53 1 kana 37 364 exact 3
+multi Whisper-tiny+G2P 67 556 43 7 17 kana 58 364 exact 0
+controls R3-24-symbol 0 0 0 0 0 kana 0 0 exact 4
+controls R3-24-top_candidate 76 0 0 0 76 kana 71 0 exact 1
+controls MIMI-synth 0 0 0 0 0 kana 0 0 exact 4
+controls MIMI-shared 0 0 0 0 0 kana 0 0 exact 4
+controls MIMI-24 0 0 0 0 0 kana 0 0 exact 4
+controls MIMI-120 0 0 0 0 0 kana 0 0 exact 4
+controls MIMI-120-diag 0 0 0 0 0 kana 0 0 exact 4
+controls HuBERT-CTC 0 0 0 0 0 kana 0 0 exact 4
+controls Whisper-tiny+G2P 156 0 0 0 156 kana 91 0 exact 2
+Whisper text dev 51 235 12
+Whisper text fresh 154 533 24
+Whisper text confirm 111 391 18
+Whisper text multi 76 240 8
+Whisper text controls 84 0 2

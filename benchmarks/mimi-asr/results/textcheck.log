@@ -1,0 +1,12 @@
+dev MIMI-120 235 170 0
+dev HuBERT-CTC 235 91 0
+dev reference 235 90 0
+fresh MIMI-120 533 389 0
+fresh HuBERT-CTC 533 236 0
+fresh reference 533 230 0
+confirm MIMI-120 391 267 0
+confirm HuBERT-CTC 391 115 0
+confirm reference 391 115 0
+multi MIMI-120 240 277 0
+multi HuBERT-CTC 240 126 0
+multi reference 240 112 0
