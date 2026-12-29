@@ -48,7 +48,13 @@ No human recordings, downloaded dictionaries or neural weights are bundled.
 - **English is experimental.** Guesses are marked in the studio. Use `--strict` to reject guesses, or supply an ARPAbet file with `--dictionary`. A correct spelling trace alone cannot establish intelligibility.
 - **日本語はかな入力が確実です。** 読める漢字には限りがあります。日本語の規則のうち、長さや音のつながりに関する4項目は計算結果の確認用です。現在の音には反映されません。
 
+## 日本語 WAV から声を作る（実験版）
+
+[オフラインの MIMI 取込手順](mimi/README.md) に沿って、本人が許諾した日本語 WAV から編集可能な規則表を作れます。抽出には Python 3.10+、NumPy、SciPy が必要です。読み上げには `say --lang ja --voicelaws` を使います。英語では日本語用の規則表は使えません。
+
 ## For developers
+
+`npm test` also exercises MIMI from a fresh pack when Python 3.10+, NumPy and SciPy are available. Otherwise that test reports a skip. Run `node mimi/check.mjs` to require the importer check.
 
 ```sh
 npm test
