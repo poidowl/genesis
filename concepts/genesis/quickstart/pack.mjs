@@ -19,6 +19,10 @@ export const STANDALONE_FILES = Object.freeze([
   "test/standalone.test.mjs",
   "web/index.html",
   "tools/build-studio.mjs",
+  "tools/mora/README.md",
+  "tools/mora/compare.mjs",
+  "tools/mora/contours.mjs",
+  "tools/mora/check.mjs",
   // Optional Japanese MIMI importer. Never copy local data or caches.
   "mimi/README.md",
   "mimi/bridge.mjs",

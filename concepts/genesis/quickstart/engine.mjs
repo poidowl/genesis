@@ -213,7 +213,7 @@ export function listBuiltinVoices() {
 export function speakGenesis(text, options = {}) {
   const {
     lang = "ja", laws, lawBook, voice, vessel, voiceLaws, flow, renderer = "fs01",
-    seed = 108, ...english
+    seed = 108, shapeJapanese, ...english
   } = options;
   if (!["ja", "en"].includes(lang)) throw new Error("Choose --lang en or --lang ja.");
   if (text === undefined) text = lang === "en" ? ENGLISH_SENTENCE : DEFAULT_SENTENCE;
@@ -266,7 +266,7 @@ export function speakGenesis(text, options = {}) {
 
   return synthesizeJapanese(text, {
     resolvedLaws, defaultLaws: loadDefaultLawBook(), activeVoiceLaws,
-    anchorVessel, resolvedVessel, flow, seed,
+    anchorVessel, resolvedVessel, flow, seed, shapeJapanese,
   });
 }
 

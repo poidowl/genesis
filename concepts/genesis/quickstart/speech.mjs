@@ -285,7 +285,7 @@ function applyFlowToFrames(frames, flow, basePitchSt = 7.376) {
 
 export function synthesizeJapanese(text, {
   resolvedLaws, defaultLaws, activeVoiceLaws, anchorVessel, resolvedVessel,
-  flow = null, seed = 108,
+  flow = null, seed = 108, shapeJapanese,
 }) {
   const lawBookAudit = auditLawBook(resolvedLaws.toJSON());
   const vesselAudit = auditVesselPrivacy(resolvedVessel.toJSON());
@@ -387,6 +387,7 @@ export function synthesizeJapanese(text, {
     frames = applyFlowToFrames(frames, activeFlow, basePitchSt);
   }
 
+  if (shapeJapanese) shapeJapanese(frames, gen.events);
   return renderSpeech(frames, resolvedVessel, seed, {
     lang: "ja", text: String(text), reading,
     trainingSeconds: activeVoiceLaws.meta?.syntheticTrainingSeconds ?? 0,
