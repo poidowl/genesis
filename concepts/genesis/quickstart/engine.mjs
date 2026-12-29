@@ -1019,6 +1019,7 @@ export async function fitLocalVoice(
   wavInput,
   {
     kana = null,
+    phoneRuns = null,
     name = "custom_voice",
     baseVessel = null,
     baseVoiceLaws = null,
@@ -1029,7 +1030,8 @@ export async function fitLocalVoice(
 ) {
   void maxFullEvalsPerRound;
   const wavFiles = collectWavPaths(wavInput);
-  const transcripts = resolveClipTranscripts(wavFiles, kana);
+  const targets = phoneRuns ? loadDefaultVoiceLaws().A.targets : null;
+  const transcripts = phoneRuns ? [] : resolveClipTranscripts(wavFiles, kana);
   const clipVessels = [];
   const episodes = [];
   const clips = [];
@@ -1048,7 +1050,22 @@ export async function fitLocalVoice(
 
     const text = transcripts[idx];
     const reading = text ? normalizeQuickstartText(text) : null;
-    clips.push({ pcm48k, reading });
+    if (phoneRuns) {
+      const aligned = phoneRuns.get(wavPath);
+      let end = 0;
+      if (!aligned?.length) throw Error("Missing MIMI alignment");
+      for (const { symbol, obsLo, obsHi } of aligned) {
+        if (!Number.isInteger(obsLo) || !Number.isInteger(obsHi) || obsLo < end ||
+            obsHi - obsLo < 2 || obsHi * 480 > pcm48k.length ||
+            !Object.hasOwn(targets, symbol)) {
+          throw Error("Invalid MIMI interval");
+        }
+        end = obsHi;
+      }
+      clips.push({ pcm48k, aligned });
+    } else {
+      clips.push({ pcm48k, reading });
+    }
     if (reading) {
       episodes.push(buildObservationEpisode({ id: `obs${idx}`, kana: reading, pcm: pcm48k }));
     }

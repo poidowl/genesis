@@ -661,10 +661,12 @@ export function adaptVoiceLaws({
 
   for (const clip of clips) {
     addedSec += clip.pcm48k.length / SR;
-    if (!clip.reading) continue;
+    if (!clip.reading && !clip.aligned) continue;
 
     const obs = observePcm10ms(clip.pcm48k);
-    const { aligned, alignmentCost } = alignTranscriptHsmm(clip.reading, doc, obs);
+    const { aligned, alignmentCost } = clip.aligned
+      ? { aligned: clip.aligned, alignmentCost: 0 }
+      : alignTranscriptHsmm(clip.reading, doc, obs);
     alignedEpisodes++;
     costSum += alignmentCost;
 
@@ -947,7 +949,7 @@ export function adaptVoiceLaws({
       alignedClips: alignedEpisodes,
       alignedPhones: totalAlignedPhones,
       observedUniquePhones: Object.keys(priorCounts).length,
-      meanAlignmentCost: alignedEpisodes ? roundTo(costSum / alignedEpisodes, 4) : null,
+      meanAlignmentCost: alignedEpisodes && !clips.some(c => c.aligned) ? roundTo(costSum / alignedEpisodes, 4) : null,
     },
   };
 }
