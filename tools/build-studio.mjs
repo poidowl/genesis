@@ -46,7 +46,7 @@ export function buildStudio() {
   }
   const presets = {};
   for (const name of ["orphan.vessel", "hidamari.vessel", "orphan.voicelaws", "default.lawbook"])
-    presets[name] = JSON.parse(read(quick + "presets/" + name + ".json"));
+    presets[name] = JSON.parse(read("presets/" + name + ".json"));
   const entry = link(quick + "web/studio.mjs");
   code.push(entry + ".start(" + JSON.stringify(presets) + ");");
   const script = ("/*\n" + read("LICENSE") + "*/\n(()=>{\n" + code.join("\n") + "\n})();")

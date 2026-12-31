@@ -45,34 +45,22 @@ export const STANDALONE_FILES = Object.freeze([
   "concepts/genesis/english/README.md",
   // Leaf DSP, codec & anti-Goodhart ear meters
   "src/wav.mjs",
+  "src/fft.mjs",
   "src/mimi_audit.mjs",
   "src/cross_band_link.mjs",
-  // FS01/132 + Sparkless codecs
-  "neon/fs01/fs01_codec.mjs",
-  "neon/fs01/sparkless.mjs",
-  // AKINA NEON shared kana resolver / algebra modules required by operators
+  // Language planning and the FS01/132 runtime. The multi-codec
+  // comparison tools stay in the research checkout.
   "concepts/akina/neon/algebra.mjs",
-  "concepts/akina/neon/audio.mjs",
-  "concepts/akina/neon/codec.mjs",
+  "concepts/akina/neon/phonemes.mjs",
   "concepts/akina/neon/clock.mjs",
-  "concepts/akina/neon/direction.mjs",
-  "concepts/akina/neon/mind.mjs",
-  "concepts/akina/neon/resolver.mjs",
-  "concepts/akina/neon/score.mjs",
-  // On-air Sparkless/FS01 runtime
-  "concepts/genesis/on_air/render.cjs",
-  "concepts/genesis/on_air/sieve.cjs",
   "concepts/genesis/on_air/sparkless.cjs",
-  "concepts/genesis/algebra/desk-engine.mjs",
   // Vocal Operator Algebra, VesselOp Lie group & g_vessel tangent flows
   "concepts/genesis/operators/algebra.mjs",
   "concepts/genesis/operators/utterance.mjs",
-  "concepts/genesis/operators/projections.mjs",
+  "concepts/genesis/operators/fs01.mjs",
   "concepts/genesis/operators/inverse.mjs",
   "concepts/genesis/operators/vessel.mjs",
   "concepts/genesis/operators/vessel_flow.mjs",
-  "concepts/genesis/operators/cli.mjs",
-  "concepts/genesis/operators/index.mjs",
   // Generalized Law-Discovery, Algebra Forge & Anti-Goodhart Engine
   "concepts/genesis/discovery/expr.mjs",
   "concepts/genesis/discovery/core.mjs",
@@ -97,11 +85,11 @@ export const STANDALONE_FILES = Object.freeze([
   "concepts/genesis/quickstart/cli.mjs",
   "concepts/genesis/quickstart/index.mjs",
   "concepts/genesis/quickstart/README.md",
-  "concepts/genesis/quickstart/presets/orphan.voicelaws.json",
-  "concepts/genesis/quickstart/presets/orphan.gvox.txt",
-  "concepts/genesis/quickstart/presets/orphan.vessel.json",
-  "concepts/genesis/quickstart/presets/default.lawbook.json",
-  "concepts/genesis/quickstart/presets/hidamari.vessel.json",
+  "presets/orphan.voicelaws.json",
+  "presets/orphan.gvox.txt",
+  "presets/orphan.vessel.json",
+  "presets/default.lawbook.json",
+  "presets/hidamari.vessel.json",
   "concepts/genesis/quickstart/web/index.html",
   "concepts/genesis/quickstart/web/studio.mjs",
   // Optional native Blood v0.0.23 engine & exhaustive formal model checker
@@ -138,16 +126,11 @@ export function packStandaloneGenesis(targetDir) {
   pkg.scripts.test = "node --test test/quickstart.test.mjs test/standalone.test.mjs";
 
   const files = [];
-  function copy(source, relativePath) {
-    const dest = path.join(outRoot, relativePath);
-    fs.mkdirSync(path.dirname(dest), { recursive: true });
-    fs.copyFileSync(path.join(REPO_ROOT, source), dest, fs.constants.COPYFILE_EXCL);
-    files.push(relativePath);
-  }
-  const presetDir = "concepts/genesis/quickstart/presets/";
   for (const rel of STANDALONE_FILES) {
-    copy(rel, rel);
-    if (rel.startsWith(presetDir)) copy(rel, "presets/" + rel.slice(presetDir.length));
+    const dest = path.join(outRoot, rel);
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.copyFileSync(path.join(REPO_ROOT, rel), dest, fs.constants.COPYFILE_EXCL);
+    files.push(rel);
   }
   for (const entry of ["genesis.mjs", "quickstart.py"]) {
     fs.chmodSync(path.join(outRoot, entry), 0o755);

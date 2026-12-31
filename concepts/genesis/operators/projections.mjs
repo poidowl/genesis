@@ -12,9 +12,10 @@
  * kernel comparison.
  */
 
-import { encode132 } from "../algebra/desk-engine.mjs";
+import { fftRadix2 } from "../../../src/fft.mjs";
+import { linearAt, minPhase129, partitionFramePower, projectFs01_132 } from "./fs01.mjs";
+export { partitionFramePower, auditEnergyConservation, projectFs01_132, renderSparkless132 } from "./fs01.mjs";
 import { encode8, instrument } from "../../akina/neon/score.mjs";
-import sparkless132 from "../on_air/sparkless.cjs";
 import {
   FS01_ATOMS,
   FS01_RES_BANDS,
@@ -30,128 +31,9 @@ import { BIN_HZ, N_ENV, SR, HOP } from "./algebra.mjs";
 const clamp = (x, lo, hi) => (x < lo ? lo : x > hi ? hi : x);
 const TAU = 2.0 * Math.PI;
 
-function linearAt(arr, pos) {
-  const t = clamp(pos, 0.0, arr.length - 1);
-  const a = Math.min(arr.length - 2, Math.floor(t));
-  return arr[a] + (arr[a + 1] - arr[a]) * (t - a);
-}
-
-// Minimum-phase response from 129-point log magnitude (matches desk-engine.mjs)
-const COS256 = Float64Array.from({ length: 256 }, (_, k) => Math.cos((TAU * k) / 256));
-const SIN256 = Float64Array.from({ length: 256 }, (_, k) => Math.sin((TAU * k) / 256));
-
-function minPhase129(env129) {
-  const c = new Float64Array(128);
-  for (let n = 1; n < 128; n++) {
-    let a = env129[0] + (n & 1 ? -1 : 1) * env129[128];
-    for (let k = 1; k < 128; k++) a += 2.0 * env129[k] * COS256[(k * n) & 255];
-    c[n] = (a * Math.LN10) / (20.0 * 128.0);
-  }
-  const phi = new Float64Array(N_ENV);
-  for (let k = 0; k < N_ENV; k++) {
-    let x = 0.0;
-    for (let n = 1; n < 128; n++) x -= c[n] * SIN256[(n * k) & 255];
-    phi[k] = x;
-  }
-  return phi;
-}
-
-const EDGES_36 = Array.from({ length: 37 }, (_, i) => Math.ceil((400 * 30 ** (i / 36) - 200) / 50));
 const EDGES_12 = Array.from({ length: FS01_RES_BANDS + 1 }, (_, i) =>
   Math.ceil(FS01_RES_EDGES[i] / 50),
 );
-
-/**
- * Compute pre-quantization harmonic vs stochastic power partition for one frame.
- * Identical formula to `encode132` (single RMS budget per 10 ms hop).
- */
-export function partitionFramePower(frame, resEdges = EDGES_36) {
-  const { row, hz } = frame;
-  const envelope = row.slice(0, N_ENV);
-  const density = (f) => 10.0 ** (0.1 * linearAt(envelope, f / BIN_HZ));
-  const aper = row.slice(129, 134).map((q) => clamp(q, 0.0, 1.0));
-  const share = (f) => linearAt(aper, f / 3000.0) ** 2;
-
-  const harmPowers = new Array(24);
-  let harmSum = 0.0;
-  for (let k = 0; k < 24; k++) {
-    const freq = (k + 1) * hz;
-    const p = freq >= 12000 ? 0.0 : density(freq) * hz * (1.0 - share(freq));
-    harmPowers[k] = p;
-    harmSum += p;
-  }
-
-  const nBands = resEdges.length - 1;
-  const noisePowers = new Array(nBands);
-  let noiseSum = 0.0;
-  for (let b = 0; b < nBands; b++) {
-    let p = 0.0;
-    for (let k = resEdges[b]; k < resEdges[b + 1]; k++) {
-      const f = k * 50.0;
-      p += 50.0 * density(f) * (f <= 24.5 * hz ? share(f) : 1.0);
-    }
-    noisePowers[b] = p;
-    noiseSum += p;
-  }
-
-  const targetBudget = 10.0 ** (0.1 * row[140]);
-  const rawTotal = Math.max(1e-16, harmSum + noiseSum);
-  const scale = targetBudget / rawTotal;
-  return {
-    targetBudget,
-    harmPower: harmSum * scale,
-    noisePower: noiseSum * scale,
-    totalPower: (harmSum + noiseSum) * scale,
-    harmonicShare: harmSum / rawTotal,
-    noiseShare: noiseSum / rawTotal,
-    scaledHarmPowers: harmPowers.map((p) => p * scale),
-    scaledNoisePowers: noisePowers.map((p) => p * scale),
-  };
-}
-
-/**
- * Audit exact pre-quantization frame power conservation across a trajectory:
- *   P_harm + P_noise === 10^(0.1 * LEVEL)
- */
-export function auditEnergyConservation(frames) {
-  let maxRelError = 0.0;
-  const harmonicShareByFrame = [];
-  let activeCount = 0;
-  for (const frame of frames) {
-    if (!frame) continue;
-    activeCount++;
-    const p = partitionFramePower(frame, EDGES_36);
-    const relErr = Math.abs(p.totalPower - p.targetBudget) / Math.max(1e-18, p.targetBudget);
-    if (relErr > maxRelError) maxRelError = relErr;
-    harmonicShareByFrame.push(p.harmonicShare);
-  }
-  return {
-    activeCount,
-    maxRelError,
-    conserved: maxRelError < 1e-12,
-    harmonicShareByFrame,
-  };
-}
-
-/**
- * Quotient projection pi_{FS01/132}: frames -> Genesis 132-byte FS01 packet.
- */
-export function projectFs01_132(frames) {
-  return encode132(frames);
-}
-
-/**
- * Render a 132-byte FS01 packet via Sparkless v2 (`on_air/sparkless.cjs`).
- */
-export function renderSparkless132(bytes, opts = {}) {
-  return sparkless132(bytes, {
-    glottalDepth: 0,
-    plosiveGuard: false,
-    residualScale: 1,
-    seed: 108,
-    ...opts,
-  });
-}
 
 /**
  * Quotient projection pi_{FS01/52}: frames -> Astra/Neon 52-byte FS01 packet
@@ -253,47 +135,6 @@ export function sparklessCycleModulatorRms(depth, nGrid = 4096) {
     sumSq += val * val;
   }
   return Math.sqrt(sumSq / nGrid);
-}
-
-// Pure-JS radix-2 FFT for Welch PSD slope estimation
-function fftRadix2(re, im) {
-  const N = re.length;
-  for (let i = 1, j = 0; i < N; i++) {
-    let bit = N >> 1;
-    for (; j & bit; bit >>= 1) j ^= bit;
-    j ^= bit;
-    if (i < j) {
-      let t = re[i];
-      re[i] = re[j];
-      re[j] = t;
-      t = im[i];
-      im[i] = im[j];
-      im[j] = t;
-    }
-  }
-  for (let len = 2; len <= N; len <<= 1) {
-    const half = len >> 1;
-    const ang = -TAU / len;
-    const wRe = Math.cos(ang);
-    const wIm = Math.sin(ang);
-    for (let i = 0; i < N; i += len) {
-      let uRe = 1.0;
-      let uIm = 0.0;
-      for (let j = 0; j < half; j++) {
-        const a = i + j;
-        const b = a + half;
-        const tRe = re[b] * uRe - im[b] * uIm;
-        const tIm = re[b] * uIm + im[b] * uRe;
-        re[b] = re[a] - tRe;
-        im[b] = im[a] - tIm;
-        re[a] += tRe;
-        im[a] += tIm;
-        const nr = uRe * wRe - uIm * wIm;
-        uIm = uRe * wIm + uIm * wRe;
-        uRe = nr;
-      }
-    }
-  }
 }
 
 /**

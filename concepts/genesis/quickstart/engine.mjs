@@ -16,15 +16,15 @@ import { fileURLToPath } from "node:url";
 import { ENGLISH_SENTENCE, synthesizeEnglish, synthesizeJapanese } from "./speech.mjs";
 import { voices, voiceMenu, mixVoices } from "./voices.mjs";
 import { decodeWav } from "../../../src/wav.mjs";
+import { SR } from "../operators/algebra.mjs";
+import { resampleTo48k } from "../operators/inverse.mjs";
 import {
   BUILT_IN_VESSELS,
-  SR,
   VesselOp,
   auditVesselPrivacy,
   extractPersonaVessel,
-  resampleTo48k,
   resolveVessel,
-} from "../operators/index.mjs";
+} from "../operators/vessel.mjs";
 import {
   AlgebraicProposer,
   DEFAULT_DYNAMICS_HOLDOUT_EPISODES,
@@ -49,7 +49,7 @@ import { decodeGvox, isGvoxSpell } from "./gvox.mjs";
 import { DEFAULT_SENTENCE, normalizeQuickstartText } from "./reading.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-export const PRESET_DIR = path.join(__dirname, "presets");
+export const PRESET_DIR = path.join(__dirname, "../../../presets");
 export const DEFAULT_VOICELAWS_PATH = path.join(PRESET_DIR, "orphan.voicelaws.json");
 export const DEFAULT_GVOX_PATH = path.join(PRESET_DIR, "orphan.gvox.txt");
 export const DEFAULT_LAWBOOK_PATH = path.join(PRESET_DIR, "default.lawbook.json");

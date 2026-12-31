@@ -74,12 +74,9 @@ export {
   inventMacroOperators,
 } from "../discovery/index.mjs";
 
+export { TrajectoryOp } from "../operators/utterance.mjs";
+export { BUILT_IN_VESSELS, VesselOp, auditVesselPrivacy, vesselDistance } from "../operators/vessel.mjs";
 export {
-  BUILT_IN_VESSELS,
-  TrajectoryOp,
-  VesselOp,
-  auditVesselPrivacy,
-  vesselDistance,
   VESSEL_FLOW_SCHEMA,
   VesselTangent,
   VesselFlowOp,
@@ -88,7 +85,7 @@ export {
   auditVesselFlowPrivacy,
   resolveVesselFlow,
   extractVesselFlow,
-} from "../operators/index.mjs";
+} from "../operators/vessel_flow.mjs";
 
 export {
   GVOX_MAGIC,

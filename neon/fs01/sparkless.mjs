@@ -1,5 +1,6 @@
 // Shared FS01 playback, extracted from Neon fe2ea74 and AKINA fd63be0.
 // No TTS frontend, voicing label, speaker profile or audio input is needed.
+import { fftRadix2 } from "../../src/fft.mjs";
 import {
   FS01_SR,
   FS01_HOP,
@@ -40,46 +41,6 @@ for (let p = 0; p < M15; p++) {
   }
 }
 
-function fft64Inv(re, im) {
-  const N = 64;
-  for (let i = 1, j = 0; i < N; i++) {
-    let bit = N >> 1;
-    for (; j & bit; bit >>= 1) j ^= bit;
-    j ^= bit;
-    if (i < j) {
-      let t = re[i]; re[i] = re[j]; re[j] = t;
-      t = im[i]; im[i] = im[j]; im[j] = t;
-    }
-  }
-  for (let len = 2; len <= N; len <<= 1) {
-    const half = len >> 1;
-    const ang = TWO_PI / len;
-    const wRe = Math.cos(ang);
-    const wIm = Math.sin(ang);
-    for (let i = 0; i < N; i += len) {
-      let uRe = 1.0;
-      let uIm = 0.0;
-      for (let j = 0; j < half; j++) {
-        const a = i + j;
-        const b = a + half;
-        const tRe = re[b] * uRe - im[b] * uIm;
-        const tIm = re[b] * uIm + im[b] * uRe;
-        re[b] = re[a] - tRe;
-        im[b] = im[a] - tIm;
-        re[a] += tRe;
-        im[a] += tIm;
-        const nr = uRe * wRe - uIm * wIm;
-        uIm = uRe * wIm + uIm * wRe;
-        uRe = nr;
-      }
-    }
-  }
-  for (let i = 0; i < N; i++) {
-    re[i] /= N;
-    im[i] /= N;
-  }
-}
-
 function ifft960(inRe, inIm, outRe, outIm) {
   const midRe = new Float64Array(FS01_WIN);
   const midIm = new Float64Array(FS01_WIN);
@@ -91,7 +52,7 @@ function ifft960(inRe, inIm, outRe, outIm) {
       bufRe[n1] = inRe[idx];
       bufIm[n1] = inIm[idx];
     }
-    fft64Inv(bufRe, bufIm);
+    fftRadix2(bufRe, bufIm, true);
     const base = n0 * M64;
     for (let k1 = 0; k1 < M64; k1++) {
       const wr = TW_C[base + k1];
