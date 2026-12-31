@@ -1,0 +1,14 @@
+# Keep historical comparison tools in Git, outside release archives.
+/neon export-ignore
+/concepts/akina/neon/audio.mjs export-ignore
+/concepts/akina/neon/codec.mjs export-ignore
+/concepts/akina/neon/direction.mjs export-ignore
+/concepts/akina/neon/mind.mjs export-ignore
+/concepts/akina/neon/resolver.mjs export-ignore
+/concepts/akina/neon/score.mjs export-ignore
+/concepts/genesis/algebra/desk-engine.mjs export-ignore
+/concepts/genesis/operators/cli.mjs export-ignore
+/concepts/genesis/operators/index.mjs export-ignore
+/concepts/genesis/operators/projections.mjs export-ignore
+/concepts/genesis/on_air/render.cjs export-ignore
+/concepts/genesis/on_air/sieve.cjs export-ignore

@@ -35,7 +35,7 @@ import {
   fitTiltAndGauge129,
   invertWaveformToOperators,
 } from "./inverse.mjs";
-import { projectFs01_132, renderSparkless132 } from "./projections.mjs";
+import { projectFs01_132, renderSparkless132 } from "./fs01.mjs";
 
 export const VESSEL_SCHEMA = "genesis.vessel.v1";
 export const N_CAVITY_MODES = 4;

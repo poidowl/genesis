@@ -63,6 +63,11 @@ node genesis.mjs pack ../Genesis-copy
 ```
 
 `pack` needs a new or empty directory. It copies a fixed list of files, leaving local recordings and outputs behind.
+The CLI and Studio use one FS01/132 packet writer. Presets now live in `presets/` at the project root.
+If you passed `concepts/genesis/quickstart/presets/` explicitly, use `presets/` instead.
+For the historical DM02 and FS01/52 comparison tools (`operators/index.mjs` and `operators/cli.mjs`), use a full Git clone.
+The standalone pack and Git archive omit those tools.
+
 After editing the [studio source](concepts/genesis/quickstart/web/studio.mjs) or speech code, run `npm run studio` to rebuild the offline file.
 The [advanced guide](concepts/genesis/quickstart/README.md) covers voice adaptation, rule discovery, GVOX and the optional Blood tools.
 

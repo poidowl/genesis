@@ -11,19 +11,11 @@
  * Zero HuBERT. Zero PyWORLD. Zero ONNX. Zero Python. Zero raw audio stored.
  */
 
+import { fftRadix2 } from "../../../src/fft.mjs";
 import { generateWithPhonology } from "./phonology.mjs";
-import {
-  CANONICAL_GESTURES,
-  FrameOp,
-  SR,
-  VACUUM,
-  VesselOp,
-  composeOps,
-  contourP1,
-  contourP2,
-  endingTailBasis,
-  toGenesisFrame,
-} from "../operators/index.mjs";
+import { FrameOp, SR, VACUUM, composeOps, toGenesisFrame } from "../operators/algebra.mjs";
+import { CANONICAL_GESTURES } from "../operators/utterance.mjs";
+import { VesselOp, contourP1, contourP2, endingTailBasis } from "../operators/vessel.mjs";
 
 const TAU = 2.0 * Math.PI;
 const HOP = 480;
@@ -62,45 +54,6 @@ function median(xs) {
   const s = xs.slice().sort((a, b) => a - b);
   const m = s.length >> 1;
   return s.length & 1 ? s[m] : 0.5 * (s[m - 1] + s[m]);
-}
-
-function fft1024(re, im) {
-  for (let i = 1, j = 0; i < FFT_N; i++) {
-    let bit = FFT_N >> 1;
-    for (; j & bit; bit >>= 1) j ^= bit;
-    j ^= bit;
-    if (i < j) {
-      let t = re[i];
-      re[i] = re[j];
-      re[j] = t;
-      t = im[i];
-      im[i] = im[j];
-      im[j] = t;
-    }
-  }
-  for (let len = 2; len <= FFT_N; len <<= 1) {
-    const half = len >> 1;
-    const ang = -TAU / len;
-    const wR = Math.cos(ang);
-    const wI = Math.sin(ang);
-    for (let i = 0; i < FFT_N; i += len) {
-      let uR = 1.0;
-      let uI = 0.0;
-      for (let j = 0; j < half; j++) {
-        const a = i + j;
-        const b = a + half;
-        const tR = re[b] * uR - im[b] * uI;
-        const tI = re[b] * uI + im[b] * uR;
-        re[b] = re[a] - tR;
-        im[b] = im[a] - tI;
-        re[a] += tR;
-        im[a] += tI;
-        const nr = uR * wR - uI * wI;
-        uI = uR * wI + uI * wR;
-        uR = nr;
-      }
-    }
-  }
 }
 
 function spec24From129(row) {
@@ -245,7 +198,7 @@ export function observePcm10ms(pcm48k) {
       re[n] = pcm48k[idx] * HANN_1024[n];
       im[n] = 0.0;
     }
-    fft1024(re, im);
+    fftRadix2(re, im);
     for (let k = 0; k <= FFT_N >> 1; k++) {
       psd[k] = (re[k] * re[k] + im[k] * im[k]) / (HANN_1024_NORM * SR);
     }

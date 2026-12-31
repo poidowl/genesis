@@ -33,6 +33,10 @@
  * Zero neural weights. Zero recorded audio. Zero external dependencies. Deterministic JS.
  */
 
+import { fftRadix2 } from "../../../src/fft.mjs";
+import { GESTURES as DM02_GESTURES } from "./phonemes.mjs";
+export { DM02_GESTURES };
+
 export const DM02_MAGIC = "DM02";
 export const DM02_VERSION = 1;
 export const DM02_HEADER_BYTES = 16;
@@ -52,37 +56,6 @@ export const DM02_F2_MAX = 3100.0;
 export const DM02_F3_MIN = 2500.0;
 export const DM02_F3_MAX = 3800.0;
 
-// Canonical minimal phoneme gestures (ONLY textbook IPA vocal-tract coordinates — zero EQ!)
-// Unvoiced 4-bit manner nibbles (round(constr*15)): 14..15 plosive, 11..13 affricate, 8..10 fricative, 4..7 aspirate, 0..3 exhale
-export const DM02_GESTURES = Object.freeze({
-  a:  Object.freeze({ f1: 950, f2: 1710, f3: 3200, nasal: 0.00, constr: 0.00, place: 0.30 }),
-  i:  Object.freeze({ f1: 475, f2: 3060, f3: 3680, nasal: 0.00, constr: 0.00, place: 0.90 }),
-  u:  Object.freeze({ f1: 485, f2: 2050, f3: 3080, nasal: 0.00, constr: 0.00, place: 0.25 }),
-  e:  Object.freeze({ f1: 720, f2: 2790, f3: 3420, nasal: 0.00, constr: 0.00, place: 0.78 }),
-  o:  Object.freeze({ f1: 650, f2: 1180, f3: 2780, nasal: 0.00, constr: 0.00, place: 0.15 }),
-  N:  Object.freeze({ f1: 350, f2: 1380, f3: 2850, nasal: 0.85, constr: 0.15, place: 0.35 }),
-  m:  Object.freeze({ f1: 305, f2: 1180, f3: 2880, nasal: 0.96, constr: 0.25, place: 0.05 }),
-  n:  Object.freeze({ f1: 455, f2: 1920, f3: 3150, nasal: 0.45, constr: 0.12, place: 0.70 }),
-  g:  Object.freeze({ f1: 645, f2: 2280, f3: 3380, nasal: 0.00, constr: 0.34, place: 0.42 }),
-  d:  Object.freeze({ f1: 390, f2: 2240, f3: 3260, nasal: 0.00, constr: 0.62, place: 0.70 }),
-  b:  Object.freeze({ f1: 360, f2: 1180, f3: 2880, nasal: 0.00, constr: 0.78, place: 0.08 }),
-  r:  Object.freeze({ f1: 430, f2: 2450, f3: 3420, nasal: 0.00, constr: 0.55, place: 0.70 }),
-  k:  Object.freeze({ f1: 420, f2: 2050, f3: 3150, nasal: 0.00, constr: 1.00, place: 0.40 }),
-  t:  Object.freeze({ f1: 380, f2: 2260, f3: 3280, nasal: 0.00, constr: 1.00, place: 0.73 }),
-  p:  Object.freeze({ f1: 360, f2: 1250, f3: 2900, nasal: 0.00, constr: 1.00, place: 0.13 }),
-  ch: Object.freeze({ f1: 340, f2: 2780, f3: 3480, nasal: 0.00, constr: 0.80, place: 0.80 }),
-  ts: Object.freeze({ f1: 340, f2: 2300, f3: 3320, nasal: 0.00, constr: 0.80, place: 0.93 }),
-  s:  Object.freeze({ f1: 340, f2: 2340, f3: 3320, nasal: 0.00, constr: 0.60, place: 0.93 }),
-  sh: Object.freeze({ f1: 340, f2: 2780, f3: 3480, nasal: 0.00, constr: 0.60, place: 0.80 }),
-  f:  Object.freeze({ f1: 400, f2: 1650, f3: 3050, nasal: 0.00, constr: 0.60, place: 0.13 }),
-  h:  Object.freeze({ f1: 480, f2: 1960, f3: 3200, nasal: 0.00, constr: 0.33, place: 0.20 }),
-  br: Object.freeze({ f1: 520, f2: 1750, f3: 2950, nasal: 0.00, constr: 0.13, place: 0.20 }),
-  y:  Object.freeze({ f1: 410, f2: 2860, f3: 3560, nasal: 0.00, constr: 0.00, place: 0.88 }),
-  w:  Object.freeze({ f1: 440, f2: 1120, f3: 2820, nasal: 0.00, constr: 0.00, place: 0.12 }),
-  z:  Object.freeze({ f1: 380, f2: 2300, f3: 3320, nasal: 0.00, constr: 0.58, place: 0.94 }),
-  j:  Object.freeze({ f1: 380, f2: 2760, f3: 3480, nasal: 0.00, constr: 0.58, place: 0.84 }),
-  v:  Object.freeze({ f1: 380, f2: 1220, f3: 2900, nasal: 0.00, constr: 0.53, place: 0.13 }),
-});
 const DEFAULT_UNVOICED_SYMS = new Set(["k", "t", "p", "ch", "ts", "s", "sh", "f", "h", "br"]);
 
 const TWO_PI = Math.PI * 2;
@@ -113,46 +86,6 @@ function makeRng(seed = 20260419) {
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
-}
-
-function fftInPlace(re, im, inverse = false) {
-  const n = re.length;
-  for (let i = 1, j = 0; i < n; i++) {
-    let bit = n >> 1;
-    for (; j & bit; bit >>= 1) j ^= bit;
-    j ^= bit;
-    if (i < j) {
-      let tmp = re[i]; re[i] = re[j]; re[j] = tmp;
-      tmp = im[i]; im[i] = im[j]; im[j] = tmp;
-    }
-  }
-  for (let len = 2; len <= n; len <<= 1) {
-    const ang = (inverse ? 2 : -2) * Math.PI / len;
-    const wLenRe = Math.cos(ang);
-    const wLenIm = Math.sin(ang);
-    const half = len >> 1;
-    for (let i = 0; i < n; i += len) {
-      let wRe = 1;
-      let wIm = 0;
-      for (let j = 0; j < half; j++) {
-        const uRe = re[i + j];
-        const uIm = im[i + j];
-        const vRe = re[i + j + half] * wRe - im[i + j + half] * wIm;
-        const vIm = re[i + j + half] * wIm + im[i + j + half] * wRe;
-        re[i + j] = uRe + vRe;
-        im[i + j] = uIm + vIm;
-        re[i + j + half] = uRe - vRe;
-        im[i + j + half] = uIm - vIm;
-        const nextWRe = wRe * wLenRe - wIm * wLenIm;
-        wIm = wRe * wLenIm + wIm * wLenRe;
-        wRe = nextWRe;
-      }
-    }
-  }
-  if (inverse) {
-    const invN = 1 / n;
-    for (let i = 0; i < n; i++) { re[i] *= invN; im[i] *= invN; }
-  }
 }
 
 export function clampDemonBodyF0(f0Hz) {
@@ -2180,7 +2113,7 @@ function renderDm02(buf, options, separate) {
         fftRe[FFT_N - bin] = vr;
         fftIm[FFT_N - bin] = -vi;
       }
-      fftInPlace(fftRe, fftIm, true);
+      fftRadix2(fftRe, fftIm, true);
 
       const startOut = baseIdx - (DM02_WIN >> 1);
       if (useBurstWin) {
@@ -2489,7 +2422,7 @@ export function encodeDm02(pcm, sr = DM02_SR, { onPitch } = {}) {
 
     re.fill(0); im.fill(0);
     for (let s = 0; s < winLen; s++) re[s] = frame[s] * HANN_960[s];
-    fftInPlace(re, im, false);
+    fftRadix2(re, im, false);
     const normDb = 20 * Math.log10(W1 * 0.5);
     for (let b = 0; b < halfN; b++) dbSpec[b] = 20 * Math.log10(Math.hypot(re[b], im[b]) + 1e-12) - normDb;
 

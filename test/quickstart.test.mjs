@@ -14,6 +14,8 @@ import {
   GBC_GUARD,
   GBC_OP,
   VesselFlowOp,
+  VesselOp,
+  vesselDistance,
   VesselTangent,
   alignTranscriptHsmm,
   auditOperatorAlgebra,
@@ -47,7 +49,6 @@ import {
   transportVoiceLawsByVessel,
 } from "../concepts/genesis/quickstart/index.mjs";
 import { auditLawBook } from "../concepts/genesis/discovery/core.mjs";
-import { VesselOp, vesselDistance } from "../concepts/genesis/operators/index.mjs";
 import { encodeWav } from "../src/wav.mjs";
 
 const BANNED_B64 = [

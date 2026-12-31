@@ -17,7 +17,7 @@ import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const BLOOD_PKG_DIR = path.join(__dirname, "blood");
-export const DEFAULT_GVOX_PRESET_PATH = path.join(__dirname, "presets", "orphan.gvox.txt");
+export const DEFAULT_GVOX_PRESET_PATH = path.join(defaultRepoRoot(), "presets", "orphan.gvox.txt");
 
 function defaultRepoRoot() {
   // Works both in TTS-LABO (`concepts/genesis/quickstart`) and standalone `poidowl/genesis`.

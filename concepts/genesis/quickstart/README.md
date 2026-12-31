@@ -1,6 +1,6 @@
 # Genesis Quickstart — 二段構え（Bloody Genesis `2.8.2-operators`）
 
-96 文・**524.25 秒の純合成音声（人間録音 0 秒）**を倍音／息の 2 系統に完全分離して蒸留した本物の `{ U, A, P }` 規則表（[presets/orphan.voicelaws.json](./presets/orphan.voicelaws.json)）を、**Tier 1（読める玄関: Node.js 20+ のみ）**と **Tier 2（極限凝縮＆ネイティブ: 2,933 B 単一 QR 声ゲノム `GVOX v1`・閉ループ微分可能 `GBC v2` VM・任意 `Blood v0.0.23` 音声鍛造＆盲目逆変換＆本番コード直結 5 モデル有界網羅モデル検査）** の二段構えで提供する Genesis パッケージです。
+96 文・**524.25 秒の純合成音声（人間録音 0 秒）**を倍音／息の 2 系統に完全分離して蒸留した本物の `{ U, A, P }` 規則表（[presets/orphan.voicelaws.json](../../../presets/orphan.voicelaws.json)）を、**Tier 1（読める玄関: Node.js 20+ のみ）**と **Tier 2（極限凝縮＆ネイティブ: 2,933 B 単一 QR 声ゲノム `GVOX v1`・閉ループ微分可能 `GBC v2` VM・任意 `Blood v0.0.23` 音声鍛造＆盲目逆変換＆本番コード直結 5 モデル有界網羅モデル検査）** の二段構えで提供する Genesis パッケージです。
 
 このページは日本語の合成と研究用コマンドの資料です。[最初の一声](../../../README.md) と [英語の発音・合成](../english/README.md) も参照できます。
 日本語の通常再生では、規則表の子音・文末・間の長さと音のつながりは計算結果だけに残ります。語尾の息は標準より増やした分が音に反映されます。
@@ -27,9 +27,9 @@ node concepts/genesis/quickstart/cli.mjs say "こんにちは、じぇねしす�
 node concepts/genesis/quickstart/cli.mjs discover --domain coupled_oscillator --rounds 5 --simplify --invent-algebra --out out/dynamics.lawbook.json --out-algebra out/dynamics.algebra.json
 
 # 3. Tier 2: 単一 QR 声ゲノム（2,933 B）で発声・検査・コンパイル・交配
-node concepts/genesis/quickstart/cli.mjs say --voice concepts/genesis/quickstart/presets/orphan.gvox.txt
-node concepts/genesis/quickstart/cli.mjs genome inspect concepts/genesis/quickstart/presets/orphan.gvox.txt
-node concepts/genesis/quickstart/cli.mjs genome breed concepts/genesis/quickstart/presets/orphan.gvox.txt out/other.gvox.txt --mix 0.4 --mutate 0.05 --out out/child.gvox.txt
+node concepts/genesis/quickstart/cli.mjs say --voice presets/orphan.gvox.txt
+node concepts/genesis/quickstart/cli.mjs genome inspect presets/orphan.gvox.txt
+node concepts/genesis/quickstart/cli.mjs genome breed presets/orphan.gvox.txt out/other.gvox.txt --mix 0.4 --mutate 0.05 --out out/child.gvox.txt
 
 # 4. Tier 2: GBC v2 微分可能バイトコード進化探索 & E-graph 逆コンパイル
 node concepts/genesis/quickstart/cli.mjs bytecode discover --domain coupled_oscillator --rounds 5 --islands 3 --out out/gbc.lawbook.json
@@ -46,7 +46,7 @@ node concepts/genesis/quickstart/cli.mjs blood test
 
 # 6. WAV 適応・監査・単体配布ディレクトリ書き出し
 node concepts/genesis/quickstart/cli.mjs fit /path/to/voice1.wav --kana "さくらがさく" --name my_voice
-node concepts/genesis/quickstart/cli.mjs inspect concepts/genesis/quickstart/presets/orphan.voicelaws.json
+node concepts/genesis/quickstart/cli.mjs inspect presets/orphan.voicelaws.json
 node concepts/genesis/quickstart/cli.mjs pack /path/to/standalone-genesis
 ```
 

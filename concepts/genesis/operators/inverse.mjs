@@ -25,6 +25,7 @@
  *      multiplicative breathiness scaling — as ONE `FrameOp`!
  */
 
+import { fftRadix2 } from "../../../src/fft.mjs";
 import {
   BIN_HZ,
   DC_CORNER_HZ,
@@ -54,47 +55,6 @@ export const REF_NEUTRAL_TILT = 1.1;
 export const REF_NEUTRAL_ST_SD = 2.2;
 const NEUTRAL_FORMANTS = [484.0, 1590.0, 2720.0];
 const CANONICAL_REF_CACHE = { res129: null };
-
-// Pure-JS in-place radix-2 FFT
-function fftRadix2(re, im) {
-  const N = re.length;
-  for (let i = 1, j = 0; i < N; i++) {
-    let bit = N >> 1;
-    for (; j & bit; bit >>= 1) j ^= bit;
-    j ^= bit;
-    if (i < j) {
-      let t = re[i];
-      re[i] = re[j];
-      re[j] = t;
-      t = im[i];
-      im[i] = im[j];
-      im[j] = t;
-    }
-  }
-  for (let len = 2; len <= N; len <<= 1) {
-    const half = len >> 1;
-    const ang = -TAU / len;
-    const wRe = Math.cos(ang);
-    const wIm = Math.sin(ang);
-    for (let i = 0; i < N; i += len) {
-      let uRe = 1.0;
-      let uIm = 0.0;
-      for (let j = 0; j < half; j++) {
-        const a = i + j;
-        const b = a + half;
-        const tRe = re[b] * uRe - im[b] * uIm;
-        const tIm = re[b] * uIm + im[b] * uRe;
-        re[b] = re[a] - tRe;
-        im[b] = im[a] - tIm;
-        re[a] += tRe;
-        im[a] += tIm;
-        const nr = uRe * wRe - uIm * wIm;
-        uIm = uRe * wIm + uIm * wRe;
-        uRe = nr;
-      }
-    }
-  }
-}
 
 /**
  * Pure-JS Catmull-Rom / windowed resampling to 48 kHz when input `sr !== 48000`.

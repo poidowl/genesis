@@ -14,22 +14,18 @@
  */
 
 import {
-  CANONICAL_GESTURES,
   DEFAULT_VOICED_SIGMA,
   FrameOp,
   REF_F0_HZ,
   SR,
-  TrajectoryOp,
   VACUUM,
-  auditEnergyConservation,
   composeOps,
   evaluateEnv129,
-  extractSpeakerProfile,
-  invertWaveformToOperators,
-  projectFs01_132,
-  renderSparkless132,
-} from "../operators/index.mjs";
-import { kanaToMoras } from "../../akina/neon/resolver.mjs";
+} from "../operators/algebra.mjs";
+import { CANONICAL_GESTURES, TrajectoryOp } from "../operators/utterance.mjs";
+import { auditEnergyConservation, projectFs01_132, renderSparkless132 } from "../operators/fs01.mjs";
+import { extractSpeakerProfile, invertWaveformToOperators } from "../operators/inverse.mjs";
+import { kanaToMoras } from "../../akina/neon/phonemes.mjs";
 import { evaluateMimi01 } from "../../../src/mimi_audit.mjs";
 import { measureCrossBandLink1D } from "../../../src/cross_band_link.mjs";
 import { LawBook, defineDomain } from "./core.mjs";

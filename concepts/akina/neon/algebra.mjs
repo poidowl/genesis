@@ -1,6 +1,6 @@
 // AKINA's phone planner. U sets durations, A shapes the phone in context,
 // and P supplies the phrase contour. Rule fitting stays outside the player.
-import { kanaToMoras } from "./resolver.mjs";
+import { kanaToMoras } from "./phonemes.mjs";
 
 const clamp = (x, l, h) => Math.min(h, Math.max(l, x));
 const even = (x) => (Math.abs(x % 1) === 0.5 ? 2 * Math.round(x / 2) : Math.round(x));

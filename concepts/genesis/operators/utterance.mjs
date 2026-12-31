@@ -10,8 +10,7 @@
  * Zero external dependencies. Zero recorded audio. Zero neural weights.
  */
 
-import { DM02_GESTURES } from "../../akina/neon/codec.mjs";
-import { kanaToMoras } from "../../akina/neon/resolver.mjs";
+import { GESTURES, kanaToMoras } from "../../akina/neon/phonemes.mjs";
 import { generate as akinaGenerate } from "../../akina/neon/algebra.mjs";
 import {
   DEFAULT_VOCAL_LEVEL_DB,
@@ -27,12 +26,12 @@ import {
 const clamp = (x, lo, hi) => (x < lo ? lo : x > hi ? hi : x);
 const lerp = (a, b, t) => a + (b - a) * t;
 
-// Canonical IPA vocal-tract gesture coordinates extending DM02_GESTURES
+// Canonical IPA vocal-tract gesture coordinates extending GESTURES
 // (zero recorded data, zero fitted speaker tables).
 export const CANONICAL_GESTURES = Object.freeze({
-  ...DM02_GESTURES,
-  I: Object.freeze({ ...DM02_GESTURES.i }),
-  U: Object.freeze({ ...DM02_GESTURES.u }),
+  ...GESTURES,
+  I: Object.freeze({ ...GESTURES.i }),
+  U: Object.freeze({ ...GESTURES.u }),
   ky: Object.freeze({ f1: 350, f2: 2680, f3: 3380, nasal: 0.0, constr: 1.0, place: 0.72 }),
   gy: Object.freeze({ f1: 420, f2: 2650, f3: 3420, nasal: 0.0, constr: 0.42, place: 0.72 }),
   ny: Object.freeze({ f1: 360, f2: 2560, f3: 3320, nasal: 0.65, constr: 0.14, place: 0.78 }),

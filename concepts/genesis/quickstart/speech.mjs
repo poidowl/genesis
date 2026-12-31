@@ -7,11 +7,16 @@ import { planEnglishSpeech } from "../english/speak.mjs";
 import { compileFramesToFs01_132, renderFs01Sparkless } from "./fs01_vocalizer.mjs";
 import { evaluateMimi01 } from "../../../src/mimi_audit.mjs";
 import { measureCrossBandLink1D } from "../../../src/cross_band_link.mjs";
+import { FrameOp, REF_F0_HZ, SR, VACUUM, composeOps, toGenesisFrame } from "../operators/algebra.mjs";
 import {
-  FrameOp, REF_F0_HZ, SR, VACUUM, VesselOp, auditVesselFlowPrivacy, auditVesselPrivacy,
-  composeOps, contourP1, contourP2, endingTailBasis, resolveVesselFlow, toGenesisFrame,
+  VesselOp,
+  auditVesselPrivacy,
+  contourP1,
+  contourP2,
+  endingTailBasis,
   vesselDistance,
-} from "../operators/index.mjs";
+} from "../operators/vessel.mjs";
+import { auditVesselFlowPrivacy, resolveVesselFlow } from "../operators/vessel_flow.mjs";
 import { LawBook, auditLawBook } from "../discovery/core.mjs";
 import { createVocalLawDomain, parseKanaSegments } from "../discovery/vocal_domain.mjs";
 
@@ -56,7 +61,7 @@ function frameToVocalState(fr) {
   ).apply(VACUUM);
 }
 
-function applyRelativeVesselToFrames(frames, rel, basePitchSt = 7.376) {
+function applyVesselToFrames(frames, vesselAt, basePitchSt) {
   const out = frames.slice();
   let i = 0;
   while (i < out.length) {
@@ -70,6 +75,7 @@ function applyRelativeVesselToFrames(frames, rel, basePitchSt = 7.376) {
     for (let t = i; t < j; t++) {
       const fr = out[t];
       const tau = (t - i + 0.5) / pLen;
+      const rel = vesselAt(tau);
       const tail = endingTailBasis(tau);
       const lowAp = 0.5 * (fr.row[129] ** 2 + fr.row[130] ** 2);
       const role = lowAp < 0.35 ? "nucleus" : "obstruent";
@@ -216,73 +222,6 @@ function applyCustomLawDeltasToFrames(
   return out;
 }
 
-function applyFlowToFrames(frames, flow, basePitchSt = 7.376) {
-  const out = frames.slice();
-  let i = 0;
-  while (i < out.length) {
-    if (!out[i]) {
-      i++;
-      continue;
-    }
-    let j = i;
-    while (j < out.length && out[j]) j++;
-    const pLen = j - i;
-    for (let t = i; t < j; t++) {
-      const fr = out[t];
-      const tau = (t - i + 0.5) / pLen;
-      const rel = flow.at(tau);
-      const tail = endingTailBasis(tau);
-      const lowAp = 0.5 * (fr.row[129] ** 2 + fr.row[130] ** 2);
-      const role = lowAp < 0.35 ? "nucleus" : "obstruent";
-      const curSt = 12.0 * Math.log2(Math.max(40.0, fr.hz) / REF_F0_HZ);
-      const terms = [];
-      for (let idx = 0; idx < 4; idx++) {
-        terms.push({
-          scale: 1.0,
-          weight: clamp(rel.cavityCos[idx] * 0.45, -1.2, 1.2),
-          spec: { kind: "logfourier", order: idx + 1, trig: "cos" },
-        });
-        terms.push({
-          scale: 1.0,
-          weight: clamp(rel.cavitySin[idx] * 0.45, -1.2, 1.2),
-          spec: { kind: "logfourier", order: idx + 1, trig: "sin" },
-        });
-      }
-      const op = new FrameOp({
-        lambda: clamp(rel.lambda, 0.72, 1.38),
-        kEnv: 1.0,
-        alpha: clamp(rel.dAlpha * 0.65, -0.8, 0.8),
-        c0: 0.0,
-        terms,
-        kSigma: rel.sigmaScale.map(
-          (s) => clamp(Math.pow(s, 0.55), 0.5, 1.8) * Math.exp(clamp(rel.endingBreathLogit, -0.6, 0.8) * tail),
-        ),
-        dSigma: [0, 0, 0, 0, 0],
-        kBody: [rel.lambda, rel.lambda, rel.lambda, 1, 1, 1],
-        dBody: [0, 0, 0, 0, 0, 0],
-        kSt: 0,
-        dSt:
-          basePitchSt +
-          clamp(rel.pitchRangeScale, 0.65, 1.45) * (curSt - basePitchSt) +
-          rel.pitchMeanSt +
-          rel.slopeSt * contourP1(tau) +
-          rel.bowSt * contourP2(tau) +
-          rel.endingSt * tail,
-        kLevel: 1.0,
-        dLevel:
-          rel.levelShiftDb +
-          clamp(rel.endingFeatherDb * 0.35, -3.5, 1.5) * tail +
-          (role === "obstruent" ? clamp(rel.releaseGainDb * 0.35, -2.5, 1.5) : 0.0),
-        kDepth: clamp(rel.depthScale, 0.5, 1.5),
-        dDepth: 0.0,
-      });
-      out[t] = toGenesisFrame(op.apply(frameToVocalState(fr)));
-    }
-    i = j;
-  }
-  return out;
-}
-
 export function synthesizeJapanese(text, {
   resolvedLaws, defaultLaws, activeVoiceLaws, anchorVessel, resolvedVessel,
   flow = null, seed = 108,
@@ -304,16 +243,10 @@ export function synthesizeJapanese(text, {
   const gen = generateWithPhonology(
     reading,
     activeVoiceLaws,
-    isEmptyLaws
-      ? {
-          options: useEmptyProsodyBase ? "UA" : "A",
-          speed,
-          direction: "level",
-          variants: useEmptyProsodyBase,
-          link: false,
-        }
-      : useEmptyProsodyBase
-        ? { options: "UA", speed, direction: "level", variants: true, link: false }
+    useEmptyProsodyBase
+      ? { options: "UA", speed, direction: "level", variants: true, link: false }
+      : isEmptyLaws
+        ? { options: "A", speed, direction: "level", variants: false, link: false }
         : { options: "UAP", speed, direction: "auto", variants: true, link: Boolean(activeVoiceLaws.P?.link) },
   );
 
@@ -372,9 +305,9 @@ export function synthesizeJapanese(text, {
       stripStaticSpeakerShifts,
     });
   }
+  const basePitchSt = activeVoiceLaws.meta?.medianPitchSt ?? 7.376;
   if (!isExactAnchor) {
-    const basePitchSt = activeVoiceLaws.meta?.medianPitchSt ?? 7.376;
-    frames = applyRelativeVesselToFrames(frames, relVessel, basePitchSt);
+    frames = applyVesselToFrames(frames, () => relVessel, basePitchSt);
   }
   const activeFlow = flow ? resolveVesselFlow(flow) : null;
   let flowAudit = null;
@@ -383,8 +316,7 @@ export function synthesizeJapanese(text, {
     if (!flowAudit.ok) {
       throw new Error(`VesselFlow privacy audit failed: ${flowAudit.errors.join("; ")}`);
     }
-    const basePitchSt = activeVoiceLaws.meta?.medianPitchSt ?? 7.376;
-    frames = applyFlowToFrames(frames, activeFlow, basePitchSt);
+    frames = applyVesselToFrames(frames, tau => activeFlow.at(tau), basePitchSt);
   }
 
   return renderSpeech(frames, resolvedVessel, seed, {
@@ -408,7 +340,7 @@ export function synthesizeEnglish(text, { vessel, seed = 108, ...options }) {
 }
 
 function renderSpeech(frames, resolvedVessel, seed, details, revoicedMoraCount) {
-  const fs01Bytes = compileFramesToFs01_132(frames, resolvedVessel, { preShaped: true, seed });
+  const fs01Bytes = compileFramesToFs01_132(frames, resolvedVessel);
   const wav = renderFs01Sparkless(fs01Bytes, resolvedVessel, { seed });
   if (!wav.length || !wav.every(Number.isFinite) || !wav.some(x => Math.abs(x) > 0.0001)) {
     throw new Error("No usable audio. Check the text or the voice.");

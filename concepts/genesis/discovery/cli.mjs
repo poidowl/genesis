@@ -13,7 +13,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { SR } from "../operators/index.mjs";
+import { SR } from "../operators/algebra.mjs";
 import { GenesisDiscoveryEngine, LawBook, auditLawBook } from "./core.mjs";
 import { AlgebraicProposer, LoopbackLlmProposer } from "./proposers.mjs";
 import {

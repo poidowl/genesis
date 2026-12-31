@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
 import { Script } from "node:vm";
 import { buildStudio } from "../tools/build-studio.mjs";
-import { listBuiltinVoices, resolveQuickstartVessel, speakGenesis } from "../concepts/genesis/quickstart/index.mjs";
+import { listBuiltinVoices, packStandaloneGenesis, resolveQuickstartVessel, speakGenesis } from "../concepts/genesis/quickstart/index.mjs";
 import { encodeWav } from "../src/wav.mjs";
 
 const entry = fileURLToPath(new URL("../genesis.mjs", import.meta.url));
@@ -112,6 +112,7 @@ test("Studio is offline, syntactically valid and built from this copy of the spe
   assert.equal(scripts.length, 1);
   assert.ok(!/<script[^>]*\bsrc=/i.test(html));
   const code = scripts[0][1];
+  assert.doesNotMatch(code, /akina\/neon\/codec\.mjs|neon\/fs01\/fs01_codec\.mjs/);
   const digest = createHash("sha256").update(code).digest("base64");
   assert.ok(html.includes("script-src 'sha256-" + digest + "'"));
   new Script(code);
@@ -129,6 +130,20 @@ test("Menu names, blended voices and saved settings select the same parameters",
   const original = readFileSync(say("--lang", "en", "--voice", name, "Hello.").saved);
   const replay = readFileSync(say("--lang", "en", "--voice", preset, "Hello.").saved);
   assert.ok(original.equals(replay));
+});
+
+test("Standalone pack renders both languages without comparison codecs or duplicate presets", t => {
+  const { cwd } = sandbox(t);
+  const dir = join(cwd, "packed");
+  const { files } = packStandaloneGenesis(dir);
+  assert.deepEqual(files.filter(f => f.endsWith("orphan.voicelaws.json")), ["presets/orphan.voicelaws.json"]);
+  assert.ok(!files.some(f => f === "concepts/akina/neon/codec.mjs" || f.startsWith("neon/fs01/")));
+  for (const [lang, text] of [["ja", "ほんきだしていい？"], ["en", "Hello, world!"]]) {
+    const run = spawnSync(process.execPath, [join(dir, "genesis.mjs"), "say", "--lang", lang,
+      text, "--no-play", "--json"], { cwd, encoding: "utf8" });
+    assert.equal(run.status, 0, run.stderr);
+    checkAudio(JSON.parse(run.stdout), speakGenesis(text, { lang }));
+  }
 });
 
 test("Standalone pack includes the optional Japanese MIMI importer and can fit and speak", t => {

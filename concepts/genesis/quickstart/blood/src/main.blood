@@ -42,7 +42,7 @@ fn resolve_default_genome(explicit: str) -> str needs { std.sys.Fs } {
     }
     let candidates: Vec<str> = Vec.new()
     candidates.push("../presets/orphan.gvox.txt")
-    candidates.push("concepts/genesis/quickstart/presets/orphan.gvox.txt")
+    candidates.push("../../../../presets/orphan.gvox.txt")
     candidates.push("presets/orphan.gvox.txt")
     for i in 0..candidates.len() {
         let ex = std.sys.Fs.exists(candidates[i]) catch {
